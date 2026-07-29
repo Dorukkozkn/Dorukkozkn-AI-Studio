@@ -161,21 +161,24 @@ function Sidebar({ active, setActive, channel, platform, setPlatform }) {
             <div key={g.group}>
               <div className="px-3 pt-2 pb-1 text-[10.5px] uppercase tracking-[0.14em] text-muted-foreground/70 font-semibold">{g.group}</div>
               <div className="space-y-0.5">
-                {g.items.map((it) => {
+                {g.items.map((it, itemIdx) => {
                   const Icon = it.icon;
                   const isActive = active === it.key;
                   return (
-                    <button
+                    <motion.button
                       key={it.key}
                       onClick={() => setActive(it.key)}
+                      whileHover={{ x: 2 }}
+                      whileTap={{ scale: 0.98 }}
+                      transition={{ type: 'spring', stiffness: 400, damping: 25 }}
                       className={`group w-full flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-[13px] transition-colors ${isActive ? 'bg-sidebar-accent text-sidebar-accent-foreground font-medium' : 'text-sidebar-foreground/85 hover:bg-sidebar-accent/60'}`}
                     >
-                      <Icon className={`h-4 w-4 shrink-0 ${isActive ? 'text-foreground' : 'text-muted-foreground'}`} strokeWidth={2} />
+                      <Icon className={`h-4 w-4 shrink-0 transition-colors ${isActive ? 'text-foreground' : 'text-muted-foreground group-hover:text-foreground'}`} strokeWidth={2} />
                       <span className="truncate">{it.label}</span>
                       {it.badge && (
-                        <span className={`ml-auto text-[9.5px] px-1.5 py-0.5 rounded font-semibold ${it.badge === 'PRO' ? 'bg-foreground text-background' : it.badge === 'GEMINI' ? 'bg-sky-100 text-sky-700' : it.badge === 'CRM' ? 'bg-fuchsia-100 text-fuchsia-700' : 'bg-emerald-100 text-emerald-700'}`}>{it.badge}</span>
+                        <span className={`ml-auto text-[9.5px] px-1.5 py-0.5 rounded font-semibold ${it.badge === 'PRO' ? 'bg-foreground text-background' : it.badge === 'GEMINI' ? 'bg-sky-100 text-sky-700' : it.badge === 'CRM' ? 'bg-fuchsia-100 text-fuchsia-700' : it.badge === 'HOT' ? 'bg-orange-100 text-orange-700' : it.badge === 'VIRAL' ? 'bg-fuchsia-100 text-fuchsia-700' : 'bg-emerald-100 text-emerald-700'}`}>{it.badge}</span>
                       )}
-                    </button>
+                    </motion.button>
                   );
                 })}
               </div>
@@ -260,16 +263,22 @@ function CopyBtn({ text, label = 'Kopyala' }) {
 
 function StatCard({ icon: Icon, label, value, sub }) {
   return (
-    <div className="rounded-xl border border-border bg-card p-5">
+    <motion.div
+      initial={{ opacity: 0, y: 6 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.25, ease: 'easeOut' }}
+      whileHover={{ y: -2, transition: { duration: 0.15 } }}
+      className="rounded-xl border border-border bg-card p-5 hover:shadow-md hover:border-foreground/20 transition-all"
+    >
       <div className="flex items-center justify-between mb-3">
-        <div className="h-8 w-8 rounded-lg bg-muted flex items-center justify-center">
+        <div className="h-8 w-8 rounded-lg bg-muted flex items-center justify-center transition-transform group-hover:scale-105">
           <Icon className="h-4 w-4 text-foreground/70" />
         </div>
       </div>
       <div className="text-[12.5px] text-muted-foreground">{label}</div>
-      <div className="text-[24px] font-semibold tracking-tight mt-0.5">{value}</div>
+      <div className="text-[24px] font-semibold tracking-tight mt-0.5 tabular-nums">{value}</div>
       {sub && <div className="text-[11.5px] text-muted-foreground mt-1">{sub}</div>}
-    </div>
+    </motion.div>
   );
 }
 
@@ -1872,16 +1881,25 @@ function IgHomePage({ setActive }) {
           </div>
         </div>
         <div className="grid grid-cols-3 gap-3">
-          {quickTools.map(t => {
+          {quickTools.map((t, ti) => {
             const I = t.icon;
             return (
-              <button key={t.key} onClick={()=>setActive(t.key)} className="group relative rounded-xl border border-border bg-card p-5 text-left hover:shadow-md transition-all overflow-hidden">
-                <div className={`inline-flex h-10 w-10 rounded-lg bg-gradient-to-br ${t.color} items-center justify-center text-white mb-3`}>
+              <motion.button
+                key={t.key}
+                onClick={()=>setActive(t.key)}
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.3, delay: ti * 0.04, ease: 'easeOut' }}
+                whileHover={{ y: -3, transition: { duration: 0.15 } }}
+                whileTap={{ scale: 0.98 }}
+                className="group relative rounded-xl border border-border bg-card p-5 text-left hover:shadow-lg hover:border-foreground/20 transition-all overflow-hidden"
+              >
+                <div className={`inline-flex h-10 w-10 rounded-lg bg-gradient-to-br ${t.color} items-center justify-center text-white mb-3 group-hover:scale-105 transition-transform`}>
                   <I className="h-5 w-5" />
                 </div>
                 <div className="text-[14px] font-semibold">{t.label}</div>
-                <div className="text-[11.5px] text-muted-foreground mt-0.5">Aç →</div>
-              </button>
+                <div className="text-[11.5px] text-muted-foreground mt-0.5 group-hover:translate-x-0.5 transition-transform">Aç →</div>
+              </motion.button>
             );
           })}
         </div>

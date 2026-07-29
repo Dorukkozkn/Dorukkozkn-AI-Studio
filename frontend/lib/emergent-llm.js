@@ -219,11 +219,11 @@ async function callWithFallback(spec) {
         const status = e?.status || 0;
         attempts.push(`${provider} attempt ${attempt}: ${status} ${msg.slice(0, 80)}`);
 
-        // Emergent budget exceeded — permanently switch to gemini for this session
+        // Emergent budget exceeded — briefly prefer gemini; will re-check emergent shortly.
         if (provider === 'emergent' && isBudgetErr(msg)) {
-          disableEmergentFor(10 * 60 * 1000); // 10 minutes
+          disableEmergentFor(60 * 1000); // 60 seconds — recovers quickly after user tops up
           // eslint-disable-next-line no-console
-          console.warn('[LLM] Emergent budget exceeded, switching to Gemini direct');
+          console.warn('[LLM] Emergent budget exceeded, switching to Gemini direct (will retry Emergent in 60s)');
           break; // move to next provider
         }
 

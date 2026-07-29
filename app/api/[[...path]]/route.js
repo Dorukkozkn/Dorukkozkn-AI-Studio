@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { v4 as uuidv4 } from 'uuid';
-import { llmJSON, llmChat } from '@/lib/emergent-llm';
+import { llmJSON, llmChat, getLLM } from '@/lib/emergent-llm';
 import { resolveChannel, fetchRecentVideos, parseISO8601Duration } from '@/lib/youtube';
 import { db } from '@/lib/mongo';
 
@@ -15,11 +15,12 @@ async function getPath({ params }) {
   return (p?.path || []).join('/');
 }
 
+/* ================= GET ================= */
 export async function GET(req, ctx) {
   const path = await getPath(ctx);
   const url = new URL(req.url);
 
-  if (path === '' || path === 'health') return ok({ status: 'ok', app: 'CreatorOS', time: new Date().toISOString() });
+  if (path === '' || path === 'health') return ok({ status: 'ok', app: '@Dorukkozkn', time: new Date().toISOString() });
 
   if (path === 'history') {
     const database = await db();
@@ -28,35 +29,62 @@ export async function GET(req, ctx) {
     return ok({ items: items.map(({ _id, ...rest }) => rest) });
   }
 
-  if (path === 'dashboard/stats') {
+  if (path === 'favorites') {
     const database = await db();
-    let stats = { generations: 0, downloads: 0, projects: 0, storage: 0 };
-    if (database) {
-      stats.generations = await database.collection('history').countDocuments({ kind: 'strategist' });
-      stats.projects = await database.collection('history').countDocuments({});
-    }
-    return ok({
-      today: {
-        downloads: stats.downloads,
-        generations: stats.generations,
-        credits: 10000 - stats.generations * 20,
-      },
-      usage: {
-        storage: 12.4,
-        apiCalls: 342 + stats.generations * 4,
-        queue: 0,
-      },
-      topTools: [
-        { name: 'AI Content Strategist', usage: 82 },
-        { name: 'AI Chat Assistant', usage: 54 },
-        { name: 'Thumbnail Studio', usage: 41 },
-        { name: 'SEO Generator', usage: 33 },
-        { name: 'Shorts Generator', usage: 27 },
-      ],
-    });
+    if (!database) return ok({ items: [] });
+    const items = await database.collection('favorites').find({}).sort({ createdAt: -1 }).toArray();
+    return ok({ items: items.map(({ _id, ...rest }) => rest) });
   }
 
-  return err('Not found', 404);
+  if (path === 'prompts') {
+    const database = await db();
+    if (!database) return ok({ items: [] });
+    const items = await database.collection('prompts').find({}).sort({ createdAt: -1 }).toArray();
+    return ok({ items: items.map(({ _id, ...rest }) => rest) });
+  }
+
+  if (path === 'assets') {
+    const database = await db();
+    if (!database) return ok({ items: [] });
+    const items = await database.collection('assets').find({}).sort({ createdAt: -1 }).toArray();
+    return ok({ items: items.map(({ _id, ...rest }) => rest) });
+  }
+
+  if (path === 'calendar') {
+    const database = await db();
+    if (!database) return ok({ items: [] });
+    const items = await database.collection('calendar').find({}).sort({ date: 1 }).toArray();
+    return ok({ items: items.map(({ _id, ...rest }) => rest) });
+  }
+
+  if (path === 'dashboard/stats') {
+    const database = await db();
+    let generations = 0, favCount = 0, promptCount = 0, historyCount = 0;
+    if (database) {
+      generations = await database.collection('history').countDocuments({});
+      favCount = await database.collection('favorites').countDocuments({});
+      promptCount = await database.collection('prompts').countDocuments({});
+      historyCount = await database.collection('history').countDocuments({});
+    }
+    return ok({ generations, favorites: favCount, prompts: promptCount, history: historyCount });
+  }
+
+  return err('Bulunamadı', 404);
+}
+
+/* ================= POST / DELETE ================= */
+export async function DELETE(req, ctx) {
+  const path = await getPath(ctx);
+  const url = new URL(req.url);
+  const id = url.searchParams.get('id');
+  if (!id) return err('id gerekli', 400);
+  const database = await db();
+  if (!database) return err('DB unavailable', 500);
+  const collections = { favorites: 'favorites', prompts: 'prompts', assets: 'assets', calendar: 'calendar' };
+  const seg = path.split('/')[0];
+  if (!collections[seg]) return err('Bulunamadı', 404);
+  await database.collection(collections[seg]).deleteOne({ id });
+  return ok({ ok: true });
 }
 
 export async function POST(req, ctx) {
@@ -65,40 +93,25 @@ export async function POST(req, ctx) {
   try { body = await req.json(); } catch {}
 
   try {
+    /* ---- YouTube channel resolve ---- */
     if (path === 'youtube/channel') {
       const { input } = body;
-      if (!input) return err('input required', 400);
+      if (!input) return err('input gerekli', 400);
       const channel = await resolveChannel(input);
       const videos = await fetchRecentVideos(channel, 25);
-      return ok({ channel: {
-        id: channel.id,
-        title: channel.snippet.title,
-        description: channel.snippet.description,
-        customUrl: channel.snippet.customUrl,
-        publishedAt: channel.snippet.publishedAt,
-        country: channel.snippet.country,
-        thumbnail: channel.snippet.thumbnails?.high?.url || channel.snippet.thumbnails?.default?.url,
-        banner: channel.brandingSettings?.image?.bannerExternalUrl,
-        subscribers: Number(channel.statistics.subscriberCount || 0),
-        views: Number(channel.statistics.viewCount || 0),
-        videoCount: Number(channel.statistics.videoCount || 0),
-        topics: (channel.topicDetails?.topicCategories || []).map(t => t.split('/').pop().replace(/_/g,' ')),
-      }, videos });
+      return ok({ channel: shapeChannel(channel), videos });
     }
 
+    /* ---- STRATEGIST (flagship) ---- */
     if (path === 'strategist/generate') {
-      const { channelInput, count = 50, focus = '' } = body;
-      if (!channelInput) return err('channelInput required', 400);
-
+      const { channelInput, count = 25, focus = '' } = body;
+      if (!channelInput) return err('Kanal gerekli', 400);
       const channel = await resolveChannel(channelInput);
       const videos = await fetchRecentVideos(channel, 30);
-
-      // Compute pattern data
       const avgViews = videos.length ? Math.round(videos.reduce((s,v)=>s+v.views,0)/videos.length) : 0;
       const topVideos = [...videos].sort((a,b)=>b.views-a.views).slice(0,10);
       const worstVideos = [...videos].sort((a,b)=>a.views-b.views).slice(0,5);
       const avgDurationSec = videos.length ? Math.round(videos.reduce((s,v)=>s+parseISO8601Duration(v.duration),0)/videos.length) : 0;
-
       const channelSummary = {
         title: channel.snippet.title,
         subscribers: Number(channel.statistics.subscriberCount || 0),
@@ -112,57 +125,53 @@ export async function POST(req, ctx) {
         topPerformingTitles: topVideos.map(v => ({ title: v.title, views: v.views, tags: v.tags.slice(0,8) })),
         underperformingTitles: worstVideos.map(v => ({ title: v.title, views: v.views })),
       };
-
-      const system = `You are the world's best YouTube growth strategist and viral content architect. You analyze a channel deeply, identify what makes their top content work, and generate FRESH, HIGHLY-VIRAL video ideas that fit the channel's niche and audience. You output ONLY strict JSON matching the schema. No prose, no markdown, no code fences.`;
-
-      const user = `CHANNEL DATA:\n${JSON.stringify(channelSummary, null, 2)}\n\nUSER FOCUS (optional): ${focus || 'none'}\n\nTASK:\nGenerate exactly ${count} unique, non-repeating, high-potential video ideas for THIS channel. Study the patterns in top-performing titles (hooks, emotional triggers, curiosity gaps, numbers, contrast). Every idea must feel native to the channel while pushing into higher-view territory.\n\nFor EACH idea provide realistic score estimates (1-100 for scores, integers for views/subs/revenue). Base estimates on the channel's actual avg views (${avgViews}) and audience size (${channelSummary.subscribers} subs). Do not hallucinate absurd numbers.\n\nReturn JSON with this EXACT schema:\n{\n  \"analysis\": {\n    \"channel_dna\": \"1-2 sentence description of what makes this channel work\",\n    \"winning_patterns\": [\"pattern 1\", \"pattern 2\", \"pattern 3\"],\n    \"gaps_and_opportunities\": [\"opportunity 1\", \"opportunity 2\"],\n    \"best_upload_window\": \"e.g. Tue-Thu 18:00-21:00 local\"\n  },\n  \"ideas\": [\n    {\n      \"title\": \"clickable, curiosity-driven YouTube title (<=70 chars)\",\n      \"thumbnail_concept\": \"visual concept: subject, expression, text, colors\",\n      \"hook\": \"first 8 seconds hook, spoken\",\n      \"script_outline\": [\"beat 1\",\"beat 2\",\"beat 3\",\"beat 4\",\"beat 5\"],\n      \"scene_list\": [\"scene 1\",\"scene 2\",\"scene 3\"],\n      \"ai_prompt\": \"a prompt you'd give an AI video model to visualize the b-roll\",\n      \"seo\": { \"description\": \"YouTube description 2-3 lines\", \"tags\": [\"tag1\",\"tag2\"], \"hashtags\": [\"#one\",\"#two\"], \"keywords\": [\"kw1\",\"kw2\"] },\n      \"best_upload_time\": \"day + time window\",\n      \"expected_audience\": \"e.g. 18-34, US+UK, tech enthusiasts\",\n      \"scores\": {\n        \"virality\": 0-100,\n        \"competition\": 0-100,\n        \"rpm\": 0-100,\n        \"growth\": 0-100,\n        \"difficulty\": 0-100,\n        \"overall\": 0-100\n      },\n      \"estimates\": {\n        \"views_30d\": integer,\n        \"subscribers_30d\": integer,\n        \"revenue_usd_30d\": integer\n      }\n    }\n  ]\n}\n\nRULES:\n- ideas.length MUST equal ${count}\n- Sort ideas by scores.overall DESC\n- No duplicate titles\n- Titles must feel like top-tier YouTube titles: numbers, emotional stakes, curiosity gaps.`;
-
+      const system = `Sen dünyanın en iyi YouTube büyüme stratejisti ve viral içerik mimarısın. Bir kanalı derinlemesine analiz eder, en iyi içeriklerini neyin viral yaptığını çözer, ve kanalın niş'ine + izleyicisine uygun TAZE ve YÜKSEK VIRAL POTANSIYELLI video fikirleri üretirsin. SADECE geçerli JSON döndür. Prose, markdown, code fences YOK. TÜM METİNLER TÜRKÇE olacak.`;
+      const user = `KANAL VERİSİ:\n${JSON.stringify(channelSummary, null, 2)}\n\nKULLANICI ODAK (opsiyonel): ${focus || 'yok'}\n\nGÖREV:\nBU kanal için tam olarak ${count} adet benzersiz, tekrarsız, yüksek potansiyelli video fikri üret. En iyi başlıklardaki desenleri (kanca, duygusal tetikleyici, merak boşluğu, sayı, kontrast) çöz. Her fikir kanala doğal hissetmeli ama daha yüksek görüntülenme bölgesine itmeli.\n\nHer fikir için gerçekçi tahmin skorları (0-100 arası tam sayı, görüntülenme/abone/gelir tam sayı). Kanalın gerçek ortalama görüntülenmesi (${avgViews}) ve abone sayısı (${channelSummary.subscribers}) baz alınmalı. Absürt sayılar üretme.\n\nBu ŞEMA ile JSON dön:\n{\n  "analysis": {\n    "channel_dna": "1-2 cümlede bu kanalı ne çalıştırıyor",\n    "winning_patterns": ["desen 1","desen 2","desen 3"],\n    "gaps_and_opportunities": ["fırsat 1","fırsat 2"],\n    "best_upload_window": "örn. Sal-Per 19:00-21:00 TR"\n  },\n  "ideas": [\n    {\n      "title": "70 karakter altı tıklanabilir Türkçe başlık",\n      "thumbnail_concept": "görsel: özne, ifade, metin, renkler",\n      "hook": "ilk 8 saniyelik sözlü kanca",\n      "script_outline": ["beat 1","beat 2","beat 3","beat 4","beat 5"],\n      "scene_list": ["sahne 1","sahne 2","sahne 3"],\n      "ai_prompt": "AI video modelinin b-roll üretmesi için verilecek prompt",\n      "seo": { "description":"2-3 satırlık YouTube açıklaması","tags":["etiket1"],"hashtags":["#bir"],"keywords":["kw1"] },\n      "best_upload_time": "gün + saat aralığı",\n      "expected_audience": "örn. 18-34, TR, teknoloji meraklıları",\n      "scores": { "virality":0-100,"competition":0-100,"rpm":0-100,"growth":0-100,"difficulty":0-100,"overall":0-100 },\n      "estimates": { "views_30d":0,"subscribers_30d":0,"revenue_usd_30d":0 }\n    }\n  ]\n}\n\nKURALLAR:\n- ideas.length TAM OLARAK ${count}\n- ideas dizisi scores.overall'a göre AZALAN sıralı\n- Aynı başlık tekrarlanmasın\n- Başlıklar en üst seviye YouTube başlıkları gibi: sayılar, duygusal ödül, merak boşluğu\n- Tüm metin TÜRKÇE`;
       const result = await llmJSON({ system, user, model: 'gpt-4o', temperature: 0.85, max_tokens: 8000 });
-
-      // Save to history
       const record = {
-        id: uuidv4(),
-        kind: 'strategist',
-        channelId: channel.id,
-        channelTitle: channel.snippet.title,
+        id: uuidv4(), kind: 'strategist',
+        channelId: channel.id, channelTitle: channel.snippet.title,
         channelThumbnail: channel.snippet.thumbnails?.default?.url,
-        count,
-        focus,
-        createdAt: new Date().toISOString(),
-        result,
-        channelSummary,
+        count, focus, createdAt: new Date().toISOString(),
+        result, channelSummary,
       };
       const database = await db();
       if (database) await database.collection('history').insertOne(record);
-
       return ok(record);
     }
 
+    /* ---- SEO ---- */
     if (path === 'seo/generate') {
       const { topic, keywords = '' } = body;
-      if (!topic) return err('topic required', 400);
+      if (!topic) return err('Konu gerekli', 400);
       const result = await llmJSON({
-        system: 'You are a YouTube SEO expert. Output strict JSON only.',
-        user: `Topic: ${topic}\nSeed keywords: ${keywords}\n\nReturn JSON: { "titles": [10 clickable titles], "description": "a full YouTube description with paragraphs, CTA, and hashtag block", "tags": [30 tags], "hashtags": [15 hashtags], "keywords": [20 keywords by search intent], "pinned_comment": "engaging pinned comment", "community_post": "a community post announcing the video" }`,
-        model: 'gpt-4o', temperature: 0.7,
+        system: 'Sen YouTube SEO uzmanısın. SADECE JSON, TÜRKÇE.',
+        user: `Konu: ${topic}\nAnahtar kelimeler: ${keywords}\n\nJSON: { "titles":[10 tıklanabilir Türkçe başlık], "description":"tam YouTube açıklaması paragraflarla ve hashtag bloğuyla", "tags":[30 etiket], "hashtags":[15 hashtag], "keywords":[20 anahtar kelime], "pinned_comment":"sabitlenmiş yorum", "community_post":"topluluk gönderisi" }`,
+        temperature: 0.7,
       });
+      const database = await db();
+      if (database) await database.collection('history').insertOne({ id: uuidv4(), kind: 'seo', topic, result, createdAt: new Date().toISOString() });
       return ok(result);
     }
 
+    /* ---- SCRIPT ---- */
     if (path === 'script/generate') {
       const { topic, style = 'storytelling', length = 'short' } = body;
-      if (!topic) return err('topic required', 400);
+      if (!topic) return err('Konu gerekli', 400);
       const result = await llmJSON({
-        system: 'You are a viral YouTube scriptwriter optimized for retention. Output JSON only.',
-        user: `Topic: ${topic}\nStyle: ${style}\nLength: ${length} (short=60s, medium=5min, long=15min)\n\nReturn JSON: { "title": "", "hook": "first 8 seconds", "script": "full script with [B-ROLL: ...] and [CUT] markers", "chapters": [{"time":"0:00","title":""}], "cta": "call to action" }`,
+        system: 'Sen retention için optimize edilmiş viral YouTube senaryo yazarısın. SADECE JSON, TÜRKÇE.',
+        user: `Konu: ${topic}\nStil: ${style}\nUzunluk: ${length} (short=60sn, medium=5dk, long=15dk)\n\nJSON: { "title":"", "hook":"ilk 8 saniye", "script":"[B-ROLL: ...] ve [CUT] işaretlemeli tam senaryo", "chapters":[{"time":"0:00","title":""}], "cta":"eylem çağrısı" }`,
         temperature: 0.9, max_tokens: 6000,
       });
+      const database = await db();
+      if (database) await database.collection('history').insertOne({ id: uuidv4(), kind: 'script', topic, result, createdAt: new Date().toISOString() });
       return ok(result);
     }
 
+    /* ---- CHAT ---- */
     if (path === 'chat') {
       const { session_id, message, context = {} } = body;
-      if (!message) return err('message required', 400);
+      if (!message) return err('Mesaj gerekli', 400);
       const sid = session_id || uuidv4();
       const database = await db();
       let history = [];
@@ -170,7 +179,7 @@ export async function POST(req, ctx) {
         const doc = await database.collection('chat_sessions').findOne({ id: sid });
         history = doc?.messages || [];
       }
-      const system = `You are CreatorOS AI, an expert YouTube growth co-pilot. You know the creator's channel and help with ideas, thumbnails, SEO, scripts, analytics. Be concise, insightful, and actionable.\n\nCONTEXT: ${JSON.stringify(context)}`;
+      const system = `Sen @Dorukkozkn AI, uzman bir YouTube büyüme yardımcısısın. Yaratıcının kanalını, videolarını, analitiklerini bilirsin. Kısa, öngörülü ve uygulanabilir cevaplar ver. TÜRKÇE.\n\nCONTEXT: ${JSON.stringify(context)}`;
       history.push({ role: 'user', content: message });
       const reply = await llmChat({ system, messages: history, model: 'gpt-4o', temperature: 0.7 });
       history.push({ role: 'assistant', content: reply });
@@ -180,19 +189,215 @@ export async function POST(req, ctx) {
       return ok({ session_id: sid, reply, messages: history });
     }
 
+    /* ---- TRENDS (Turkey-focused) ---- */
     if (path === 'trends/explore') {
-      const { topic = 'youtube growth' } = body;
+      const { topic = 'youtube büyüme 2025' } = body;
       const result = await llmJSON({
-        system: 'You are a trend forecaster with access to YouTube/Google/TikTok/Reddit/X patterns. Output JSON only.',
-        user: `Topic area: ${topic}\n\nReturn JSON: { "exploding_keywords": [{"keyword":"","growth":"e.g. +240%","volume":"e.g. 1.2M/mo"}], "low_competition": [{"keyword":"","score": 0-100}], "seasonal": [{"topic":"","peak_month":""}], "fastest_growing": [{"topic":"","platform":""}] }`,
+        system: 'Sen Türkiye pazarına odaklı trend tahmin uzmanısın. YouTube/Google/TikTok/Reddit/X desenlerini bilirsin. SADECE JSON, TÜRKÇE.',
+        user: `Konu alanı: ${topic}\nBölge: Türkiye\n\nJSON: { "exploding_keywords":[{"keyword":"","growth":"örn +240%","volume":"örn 1.2M/ay"}], "low_competition":[{"keyword":"","score":0-100}], "seasonal":[{"topic":"","peak_month":""}], "fastest_growing":[{"topic":"","platform":""}] }\n\nSadece Türkiye pazarında güncel ve gerçekçi olanları döndür.`,
         temperature: 0.7,
       });
       return ok(result);
     }
 
-    return err('Route not found: ' + path, 404);
+    /* ---- COMPETITOR / CHANNEL ANALYTICS ---- */
+    if (path === 'analytics/channel' || path === 'competitor/analyze') {
+      const { channelInput } = body;
+      if (!channelInput) return err('Kanal gerekli', 400);
+      const channel = await resolveChannel(channelInput);
+      const videos = await fetchRecentVideos(channel, 30);
+      const subs = Number(channel.statistics.subscriberCount || 0);
+      const totalViews = Number(channel.statistics.viewCount || 0);
+      const videoCount = Number(channel.statistics.videoCount || 0);
+      const avgViews = videos.length ? Math.round(videos.reduce((s,v)=>s+v.views,0)/videos.length) : 0;
+      const avgLikes = videos.length ? Math.round(videos.reduce((s,v)=>s+v.likes,0)/videos.length) : 0;
+      const avgComments = videos.length ? Math.round(videos.reduce((s,v)=>s+v.comments,0)/videos.length) : 0;
+      const avgDurationSec = videos.length ? Math.round(videos.reduce((s,v)=>s+parseISO8601Duration(v.duration),0)/videos.length) : 0;
+      const engagementRate = avgViews ? +((avgLikes + avgComments) / avgViews * 100).toFixed(2) : 0;
+      const top = [...videos].sort((a,b)=>b.views-a.views).slice(0,5);
+      const worst = [...videos].sort((a,b)=>a.views-b.views).slice(0,5);
+      const uploadDays = {};
+      videos.forEach(v => { const d = new Date(v.publishedAt).getDay(); uploadDays[d] = (uploadDays[d]||0)+1; });
+      const uploadCadence = videos.length >= 2 ? Math.round((new Date(videos[0].publishedAt) - new Date(videos[videos.length-1].publishedAt))/(videos.length-1)/(1000*60*60*24)) : 0;
+
+      // LLM insights
+      const insights = await llmJSON({
+        system: 'YouTube analiz uzmanı. SADECE JSON, TÜRKÇE.',
+        user: `Kanal: ${channel.snippet.title}\nAbone: ${subs}\nOrt. görüntüleme: ${avgViews}\nEtkileşim: ${engagementRate}%\nEn iyi videolar: ${JSON.stringify(top.map(v=>({title:v.title,views:v.views})))}\nEn düşük videolar: ${JSON.stringify(worst.map(v=>({title:v.title,views:v.views})))}\n\nJSON: { "summary":"3 cümlelik durum özeti", "strengths":["güçlü yön 1","2","3"], "weaknesses":["zayıf yön 1","2","3"], "growth_recommendations":["öneri 1","2","3","4","5"], "predicted_next_month": { "views":"tahmin","subscribers":"tahmin" }, "best_content_type":"örn 8-12 dk teknoloji incelemeleri" }`,
+        temperature: 0.5,
+      });
+
+      // Revenue estimation (very rough)
+      const monthlyViews = Math.round(avgViews * (30 / Math.max(uploadCadence || 7, 1)));
+      const rpm = 2.5; // USD, Türkiye ortalaması yaklaşık
+      const monthlyRevenueUsd = Math.round(monthlyViews / 1000 * rpm);
+
+      return ok({
+        channel: shapeChannel(channel),
+        metrics: { subs, totalViews, videoCount, avgViews, avgLikes, avgComments, avgDurationSec, engagementRate, uploadCadence, monthlyViews, monthlyRevenueUsd, rpm },
+        top: top.map(v => ({ id: v.id, title: v.title, views: v.views, likes: v.likes, comments: v.comments, thumbnail: v.thumbnail })),
+        worst: worst.map(v => ({ id: v.id, title: v.title, views: v.views, thumbnail: v.thumbnail })),
+        uploadDays,
+        insights,
+      });
+    }
+
+    /* ---- SHORTS SUGGEST from a YouTube video ---- */
+    if (path === 'shorts/suggest') {
+      const { videoInput } = body;
+      if (!videoInput) return err('Video URL/ID gerekli', 400);
+      // extract video id
+      const idMatch = String(videoInput).match(/(?:v=|youtu\.be\/|shorts\/)([\w-]{11})/) || String(videoInput).match(/^([\w-]{11})$/);
+      const vid = idMatch ? idMatch[1] : videoInput;
+      const meta = await fetch(`https://www.googleapis.com/youtube/v3/videos?part=snippet,contentDetails,statistics&id=${vid}&key=${process.env.YOUTUBE_API_KEY}`).then(r=>r.json());
+      const v = meta.items?.[0];
+      if (!v) return err('Video bulunamadı', 404);
+      const durationSec = parseISO8601Duration(v.contentDetails.duration);
+      const result = await llmJSON({
+        system: 'Sen viral Shorts editörüsün. SADECE JSON, TÜRKÇE.',
+        user: `Video başlığı: ${v.snippet.title}\nAçıklama: ${(v.snippet.description||'').slice(0,600)}\nSüre: ${durationSec}sn\nGörüntülenme: ${v.statistics.viewCount}\n\n5 adet Shorts fikri üret (10/20/30/60sn karışık). Her biri için: hedef zaman aralığı, kanca, üstteki metin, emoji altyazı örneği (3 satır), hashtag'ler, başlık.\n\nJSON: { "video_title":"", "shorts":[{ "duration_sec":number, "time_range":"örn 03:20 - 03:50", "hook":"", "text_overlay":"", "caption_lines":["🔥 satır 1","satır 2","satır 3"], "hashtags":["#..."], "short_title":"" }] }`,
+        temperature: 0.85,
+      });
+      return ok({ video: { id: v.id, title: v.snippet.title, thumbnail: v.snippet.thumbnails?.high?.url, duration: durationSec, views: Number(v.statistics.viewCount||0) }, ...result });
+    }
+
+    /* ---- CAPTIONS translate/generate ---- */
+    if (path === 'captions/generate') {
+      const { text, language = 'Türkçe', style = 'clean' } = body;
+      if (!text) return err('Metin gerekli', 400);
+      const result = await llmJSON({
+        system: 'Sen çok dilli altyazı üreticisisin. SADECE JSON.',
+        user: `Metin: ${text}\nHedef dil: ${language}\nStil: ${style} (clean/emoji/hype)\n\nJSON: { "language":"${language}", "srt":"WEBVTT format string with cue times spread over ~30 seconds", "lines":[{"time":"00:00-00:03","text":""}], "hashtags":["#..."] }`,
+        temperature: 0.6,
+      });
+      return ok(result);
+    }
+
+    /* ---- THUMBNAIL analyze (vision) ---- */
+    if (path === 'thumbnail/analyze') {
+      const { image_url, image_base64 } = body;
+      if (!image_url && !image_base64) return err('Görsel gerekli', 400);
+      const client = getLLM();
+      const image = image_url || `data:image/jpeg;base64,${image_base64}`;
+      const res = await client.chat.completions.create({
+        model: 'gpt-4o',
+        temperature: 0.4,
+        response_format: { type: 'json_object' },
+        messages: [
+          { role: 'system', content: 'Sen YouTube thumbnail uzmanısın. Görseli analiz et. SADECE JSON döndür, TÜRKÇE.' },
+          { role: 'user', content: [
+            { type: 'text', text: 'Bu YouTube thumbnail için analiz yap. JSON: { "ctr_score": 0-100, "readability": 0-100, "emotion": "duygu", "focal_point": "asıl odak", "colors": ["renk1","renk2"], "text_legibility": "iyi/orta/kötü + kısa neden", "strengths": ["+1","+2"], "weaknesses": ["-1","-2"], "improvements": ["iyileştirme 1","2","3"], "predicted_ctr_percent": 3.5, "suggested_titles": ["daha iyi başlık 1","2","3"] }' },
+            { type: 'image_url', image_url: { url: image } },
+          ] },
+        ],
+      });
+      const text = res.choices?.[0]?.message?.content || '{}';
+      let parsed;
+      try { parsed = JSON.parse(text); } catch { const m = text.match(/\{[\s\S]*\}/); parsed = m ? JSON.parse(m[0]) : {}; }
+      return ok(parsed);
+    }
+
+    /* ---- FAVORITES ---- */
+    if (path === 'favorites') {
+      const { idea, channelTitle } = body;
+      if (!idea) return err('Fikir gerekli', 400);
+      const record = { id: uuidv4(), idea, channelTitle: channelTitle || '', createdAt: new Date().toISOString() };
+      const database = await db();
+      if (database) await database.collection('favorites').insertOne(record);
+      return ok(record);
+    }
+
+    /* ---- PROMPTS CRUD ---- */
+    if (path === 'prompts') {
+      const { title, body: content, category = 'Genel', variables = [] } = body;
+      if (!title || !content) return err('Başlık ve içerik gerekli', 400);
+      const record = { id: uuidv4(), title, body: content, category, variables, createdAt: new Date().toISOString() };
+      const database = await db();
+      if (database) await database.collection('prompts').insertOne(record);
+      return ok(record);
+    }
+
+    /* ---- ASSETS CRUD ---- */
+    if (path === 'assets') {
+      const { title, kind = 'note', content = '', tags = [] } = body;
+      if (!title) return err('Başlık gerekli', 400);
+      const record = { id: uuidv4(), title, kind, content, tags, createdAt: new Date().toISOString() };
+      const database = await db();
+      if (database) await database.collection('assets').insertOne(record);
+      return ok(record);
+    }
+
+    /* ---- CALENDAR ---- */
+    if (path === 'calendar') {
+      const { title, date, note = '', ideaId = '' } = body;
+      if (!title || !date) return err('Başlık ve tarih gerekli', 400);
+      const record = { id: uuidv4(), title, date, note, ideaId, createdAt: new Date().toISOString() };
+      const database = await db();
+      if (database) await database.collection('calendar').insertOne(record);
+      return ok(record);
+    }
+
+    /* ---- AUTO METADATA (Automations) ---- */
+    if (path === 'auto/metadata') {
+      const { topic } = body;
+      if (!topic) return err('Konu gerekli', 400);
+      const result = await llmJSON({
+        system: 'Sen otomatik YouTube metadata üretecesin. SADECE JSON, TÜRKÇE.',
+        user: `Konu: ${topic}\n\nJSON: { "title":"nihai başlık", "description":"tam açıklama", "tags":[20 etiket], "hashtags":[8], "chapters":[{"time":"0:00","title":""}], "thumbnail_prompt":"thumbnail için görsel prompt", "upload_time_suggestion":"gün + saat TR" }`,
+        temperature: 0.7,
+      });
+      return ok(result);
+    }
+
+    /* ---- DOWNLOAD info (metadata + qualities) ---- */
+    if (path === 'download/info') {
+      const { url } = body;
+      if (!url) return err('URL gerekli', 400);
+      const m = String(url).match(/(?:v=|youtu\.be\/|shorts\/)([\w-]{11})/) || String(url).match(/^([\w-]{11})$/);
+      const vid = m ? m[1] : null;
+      if (!vid) return err('Geçerli YouTube URL gerekli', 400);
+      const meta = await fetch(`https://www.googleapis.com/youtube/v3/videos?part=snippet,contentDetails,statistics&id=${vid}&key=${process.env.YOUTUBE_API_KEY}`).then(r=>r.json());
+      const v = meta.items?.[0];
+      if (!v) return err('Video bulunamadı', 404);
+      return ok({
+        id: v.id,
+        title: v.snippet.title,
+        channel: v.snippet.channelTitle,
+        thumbnail: v.snippet.thumbnails?.maxres?.url || v.snippet.thumbnails?.high?.url,
+        publishedAt: v.snippet.publishedAt,
+        duration: parseISO8601Duration(v.contentDetails.duration),
+        views: Number(v.statistics.viewCount||0),
+        likes: Number(v.statistics.likeCount||0),
+        description: v.snippet.description,
+        qualities: ['2160p','1440p','1080p','720p','480p','360p','Audio (m4a)'],
+        thumbnail_urls: {
+          maxres: v.snippet.thumbnails?.maxres?.url,
+          high: v.snippet.thumbnails?.high?.url,
+          medium: v.snippet.thumbnails?.medium?.url,
+        },
+      });
+    }
+
+    return err('Rota bulunamadı: ' + path, 404);
   } catch (e) {
     console.error('API error', path, e);
-    return err(e.message || 'Server error', 500);
+    return err(e.message || 'Sunucu hatası', 500);
   }
+}
+
+function shapeChannel(channel) {
+  return {
+    id: channel.id,
+    title: channel.snippet.title,
+    description: channel.snippet.description,
+    customUrl: channel.snippet.customUrl,
+    publishedAt: channel.snippet.publishedAt,
+    country: channel.snippet.country,
+    thumbnail: channel.snippet.thumbnails?.high?.url || channel.snippet.thumbnails?.default?.url,
+    banner: channel.brandingSettings?.image?.bannerExternalUrl,
+    subscribers: Number(channel.statistics.subscriberCount || 0),
+    views: Number(channel.statistics.viewCount || 0),
+    videoCount: Number(channel.statistics.videoCount || 0),
+    topics: (channel.topicDetails?.topicCategories || []).map(t => t.split('/').pop().replace(/_/g,' ')),
+  };
 }

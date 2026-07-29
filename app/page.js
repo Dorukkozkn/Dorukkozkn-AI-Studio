@@ -8,7 +8,9 @@ import {
   Search, Bookmark, FolderOpen, History, Bot, KeyRound, Settings, Bell, Zap,
   ChevronRight, Loader2, ArrowUpRight, Wand2, Youtube, Copy, Check, Filter, Star,
   Calendar, DollarSign, Send, MessageSquare, Cpu, Type, Users, Flame, Eye, Rocket,
-  ExternalLink, Plus, Trash2, Play, Link as LinkIcon, StarOff, Clock
+  ExternalLink, Plus, Trash2, Play, Link as LinkIcon, StarOff, Clock,
+  Instagram, Image as ImageIcon, Hash, GalleryHorizontal, MessageCircle, FileText,
+  Briefcase, Target, PenTool, Layers, TrendingDown, Mail
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -25,7 +27,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { Dialog, DialogContent } from '@/components/ui/dialog';
 
 /* ============= NAV ============= */
-const NAV = [
+const NAV_YT = [
   { group: 'Ana', items: [
     { key: 'home', label: 'Ana Sayfa', icon: Home },
     { key: 'chat', label: 'AI Asistan', icon: Bot, badge: 'YENİ' },
@@ -60,6 +62,42 @@ const NAV = [
   ]},
 ];
 
+/* ============= NAV INSTAGRAM ============= */
+const NAV_IG = [
+  { group: 'Ana', items: [
+    { key: 'ig_home', label: 'Ana Sayfa', icon: Home },
+    { key: 'ig_chat', label: 'AI Asistan', icon: Bot, badge: 'YENİ' },
+  ]},
+  { group: 'Üretim', items: [
+    { key: 'ig_reels', label: 'Reels Fikir', icon: Scissors, badge: 'PRO' },
+    { key: 'ig_caption', label: 'Caption Yazarı', icon: PenTool },
+    { key: 'ig_carousel', label: 'Carousel Üretici', icon: GalleryHorizontal },
+    { key: 'ig_story', label: 'Story Fikirleri', icon: Layers },
+    { key: 'ig_bio', label: 'Bio Optimizer', icon: Wand2 },
+  ]},
+  { group: 'Büyüme', items: [
+    { key: 'ig_hashtags', label: 'Hashtag Araştırma', icon: Hash },
+    { key: 'ig_trends', label: 'Trend Kaşifi', icon: TrendingUp },
+    { key: 'ig_competitor', label: 'Rakip Analizi', icon: Target },
+  ]},
+  { group: 'Ajans', items: [
+    { key: 'ig_clients', label: 'Müşteriler', icon: Briefcase, badge: 'CRM' },
+    { key: 'ig_report', label: 'Aylık Rapor', icon: FileText },
+    { key: 'ig_dm', label: 'DM Şablonları', icon: MessageCircle },
+  ]},
+  { group: 'Kütüphane', items: [
+    { key: 'calendar', label: 'İçerik Takvimi', icon: Calendar },
+    { key: 'favorites', label: 'Kayıtlı Fikirler', icon: Star },
+    { key: 'prompts', label: 'Prompt Kütüphanesi', icon: Bookmark },
+    { key: 'assets', label: 'Notlar & Varlıklar', icon: FolderOpen },
+    { key: 'history', label: 'Geçmiş', icon: History },
+  ]},
+  { group: 'Sistem', items: [
+    { key: 'apikeys', label: 'API Anahtarları', icon: KeyRound },
+    { key: 'settings', label: 'Ayarlar', icon: Settings },
+  ]},
+];
+
 /* ============= HELPERS ============= */
 async function api(path, body) {
   const r = await fetch(`/api/${path}`, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {});
@@ -74,7 +112,32 @@ async function apiDelete(path, id) {
 }
 
 /* ============= SIDEBAR ============= */
-function Sidebar({ active, setActive, channel }) {
+function PlatformSwitcher({ platform, setPlatform }) {
+  return (
+    <div className="px-3 pt-3 pb-2">
+      <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-muted/60 border border-border">
+        <button
+          onClick={() => setPlatform('yt')}
+          className={`flex items-center justify-center gap-1.5 h-8 rounded-lg text-[12px] font-semibold transition-all ${platform==='yt' ? 'bg-white text-red-600 shadow-sm ring-1 ring-red-100' : 'text-muted-foreground hover:text-foreground'}`}
+        >
+          <Youtube className={`h-4 w-4 ${platform==='yt' ? 'text-red-600' : ''}`} strokeWidth={2.5} />
+          <span>YouTube</span>
+        </button>
+        <button
+          onClick={() => setPlatform('ig')}
+          className={`flex items-center justify-center gap-1.5 h-8 rounded-lg text-[12px] font-semibold transition-all ${platform==='ig' ? 'bg-white shadow-sm ring-1 ring-pink-100' : 'text-muted-foreground hover:text-foreground'}`}
+          style={platform==='ig' ? { background: 'linear-gradient(135deg,#fff 0%,#fff 100%)' } : {}}
+        >
+          <Instagram className={`h-4 w-4 ${platform==='ig' ? 'text-pink-600' : ''}`} strokeWidth={2.5} />
+          <span className={platform==='ig' ? 'bg-gradient-to-r from-fuchsia-600 via-pink-600 to-orange-500 bg-clip-text text-transparent' : ''}>Instagram</span>
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function Sidebar({ active, setActive, channel, platform, setPlatform }) {
+  const nav = platform === 'ig' ? NAV_IG : NAV_YT;
   return (
     <aside className="w-[260px] shrink-0 h-screen sticky top-0 flex flex-col border-r border-border bg-sidebar z-20">
       <div className="px-4 pt-4 pb-3 flex items-center gap-2.5">
@@ -83,14 +146,16 @@ function Sidebar({ active, setActive, channel }) {
         </div>
         <div className="flex flex-col leading-tight min-w-0">
           <span className="text-[14.5px] font-semibold tracking-tight truncate">@Dorukkozkn</span>
-          <span className="text-[11px] text-muted-foreground truncate">{channel ? channel.title : 'Bağlı değil'}</span>
+          <span className="text-[11px] text-muted-foreground truncate">{platform==='ig' ? 'Ajans Modu' : (channel ? channel.title : 'Bağlı değil')}</span>
         </div>
         <div className="ml-auto rounded-md bg-muted px-1.5 py-0.5 text-[10px] mono text-muted-foreground border border-border">⌘K</div>
       </div>
 
+      <PlatformSwitcher platform={platform} setPlatform={setPlatform} />
+
       <ScrollArea className="flex-1 px-2">
         <div className="pb-6 space-y-4">
-          {NAV.map((g) => (
+          {nav.map((g) => (
             <div key={g.group}>
               <div className="px-3 pt-2 pb-1 text-[10.5px] uppercase tracking-[0.14em] text-muted-foreground/70 font-semibold">{g.group}</div>
               <div className="space-y-0.5">
@@ -106,7 +171,7 @@ function Sidebar({ active, setActive, channel }) {
                       <Icon className={`h-4 w-4 shrink-0 ${isActive ? 'text-foreground' : 'text-muted-foreground'}`} strokeWidth={2} />
                       <span className="truncate">{it.label}</span>
                       {it.badge && (
-                        <span className={`ml-auto text-[9.5px] px-1.5 py-0.5 rounded font-semibold ${it.badge === 'PRO' ? 'bg-foreground text-background' : it.badge === 'GEMINI' ? 'bg-sky-100 text-sky-700' : 'bg-emerald-100 text-emerald-700'}`}>{it.badge}</span>
+                        <span className={`ml-auto text-[9.5px] px-1.5 py-0.5 rounded font-semibold ${it.badge === 'PRO' ? 'bg-foreground text-background' : it.badge === 'GEMINI' ? 'bg-sky-100 text-sky-700' : it.badge === 'CRM' ? 'bg-fuchsia-100 text-fuchsia-700' : 'bg-emerald-100 text-emerald-700'}`}>{it.badge}</span>
                       )}
                     </button>
                   );
@@ -1768,12 +1833,726 @@ function SettingsPage({ channel, refreshChannel }) {
   );
 }
 
+/* ============================================================
+   ==================== INSTAGRAM PAGES ========================
+   ============================================================ */
+
+function IgHomePage({ setActive }) {
+  const [stats, setStats] = useState({ clients: 0, activeClients: 0, monthlyRevenue: 0, generations: 0 });
+  const [clients, setClients] = useState([]);
+  useEffect(() => {
+    fetch('/api/instagram/dashboard/stats').then(r=>r.json()).then(setStats).catch(()=>{});
+    fetch('/api/instagram/clients').then(r=>r.json()).then(d => setClients((d.items||[]).slice(0,5))).catch(()=>{});
+  }, []);
+  const quickTools = [
+    { key: 'ig_reels', label: 'Reels Fikir', icon: Scissors, color: 'from-fuchsia-500 to-pink-600' },
+    { key: 'ig_caption', label: 'Caption Yaz', icon: PenTool, color: 'from-pink-500 to-orange-500' },
+    { key: 'ig_carousel', label: 'Carousel', icon: GalleryHorizontal, color: 'from-purple-500 to-fuchsia-600' },
+    { key: 'ig_hashtags', label: 'Hashtag', icon: Hash, color: 'from-blue-500 to-indigo-600' },
+    { key: 'ig_clients', label: 'Müşteriler', icon: Briefcase, color: 'from-emerald-500 to-teal-600' },
+    { key: 'ig_report', label: 'Aylık Rapor', icon: FileText, color: 'from-amber-500 to-orange-600' },
+  ];
+  return (
+    <div>
+      <div className="mb-6 rounded-2xl overflow-hidden border border-border relative" style={{background:'linear-gradient(135deg,#833ab4 0%,#fd1d1d 50%,#fcb045 100%)'}}>
+        <div className="px-8 py-7 text-white">
+          <div className="flex items-center gap-2.5 mb-1.5">
+            <Instagram className="h-6 w-6" />
+            <span className="text-[13px] font-semibold tracking-wide uppercase opacity-90">Instagram Ajans Modu</span>
+          </div>
+          <h1 className="text-[32px] font-bold tracking-tight">Ajansını AI ile Yönet</h1>
+          <p className="text-[14px] opacity-95 mt-1 max-w-xl">Müşteri portföyünü büyüt, viral içerik üret, otomatik rapor yaz. Hepsi tek yerde.</p>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-4 gap-3 mb-6">
+        <StatCard icon={Briefcase} label="Toplam Müşteri" value={stats.clients} sub={`${stats.activeClients} aktif`} />
+        <StatCard icon={DollarSign} label="Aylık MRR" value={`₺${(stats.monthlyRevenue||0).toLocaleString('tr-TR')}`} sub="tekrarlayan gelir" />
+        <StatCard icon={Sparkles} label="AI Üretim" value={stats.generations} sub="toplam" />
+        <StatCard icon={TrendingUp} label="Bu Ay" value={new Date().toLocaleDateString('tr-TR',{month:'long'})} sub={new Date().getFullYear()} />
+      </div>
+
+      <div className="mb-6">
+        <div className="flex items-center justify-between mb-3">
+          <div>
+            <div className="text-[16px] font-semibold">Hızlı Araçlar</div>
+            <div className="text-[12px] text-muted-foreground">Sık kullandığın Instagram tool'ları</div>
+          </div>
+        </div>
+        <div className="grid grid-cols-3 gap-3">
+          {quickTools.map(t => {
+            const I = t.icon;
+            return (
+              <button key={t.key} onClick={()=>setActive(t.key)} className="group relative rounded-xl border border-border bg-card p-5 text-left hover:shadow-md transition-all overflow-hidden">
+                <div className={`inline-flex h-10 w-10 rounded-lg bg-gradient-to-br ${t.color} items-center justify-center text-white mb-3`}>
+                  <I className="h-5 w-5" />
+                </div>
+                <div className="text-[14px] font-semibold">{t.label}</div>
+                <div className="text-[11.5px] text-muted-foreground mt-0.5">Aç →</div>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-5">
+        <Card className="border-border">
+          <CardHeader className="pb-3">
+            <div className="flex items-center justify-between">
+              <div>
+                <CardTitle className="text-[15px]">Son Müşteriler</CardTitle>
+                <CardDescription>CRM'deki en yeni kayıtlar</CardDescription>
+              </div>
+              <Button variant="ghost" size="sm" onClick={()=>setActive('ig_clients')}>Tümü <ChevronRight className="h-3.5 w-3.5 ml-1"/></Button>
+            </div>
+          </CardHeader>
+          <CardContent>
+            {clients.length === 0 ? (
+              <EmptyState title="Henüz müşteri yok" subtitle="Müşteriler sayfasından ekleyebilirsin" icon={Briefcase} />
+            ) : (
+              <div className="space-y-2">
+                {clients.map(c => (
+                  <div key={c.id} className="flex items-center gap-3 p-2.5 rounded-lg border border-border">
+                    <div className="h-9 w-9 rounded-lg bg-gradient-to-br from-fuchsia-500 to-orange-500 text-white flex items-center justify-center font-semibold text-[13px]">{(c.name||'?')[0]}</div>
+                    <div className="flex-1 min-w-0">
+                      <div className="text-[13px] font-semibold truncate">{c.name}</div>
+                      <div className="text-[11px] text-muted-foreground">@{c.handle || '—'} · {c.niche || 'niş belirtilmemiş'}</div>
+                    </div>
+                    <div className="text-[13px] font-semibold">₺{Number(c.monthlyFee||0).toLocaleString('tr-TR')}</div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card className="border-border">
+          <CardHeader className="pb-3">
+            <CardTitle className="text-[15px]">İpuçları</CardTitle>
+            <CardDescription>Ajans workflow'unu hızlandır</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-2.5 text-[13px]">
+            <div className="flex gap-3 p-2.5 rounded-lg bg-muted/40"><Sparkles className="h-4 w-4 text-fuchsia-600 shrink-0 mt-0.5"/><div><div className="font-semibold">Toplu üretim</div><div className="text-muted-foreground text-[12px]">Reels Fikir'de 20+ konsept al, en iyilerini favorilere ekle</div></div></div>
+            <div className="flex gap-3 p-2.5 rounded-lg bg-muted/40"><Target className="h-4 w-4 text-pink-600 shrink-0 mt-0.5"/><div><div className="font-semibold">Rakip radarı</div><div className="text-muted-foreground text-[12px]">Her müşteri için haftada 1 rakip analizi yap</div></div></div>
+            <div className="flex gap-3 p-2.5 rounded-lg bg-muted/40"><FileText className="h-4 w-4 text-orange-600 shrink-0 mt-0.5"/><div><div className="font-semibold">Otomatik rapor</div><div className="text-muted-foreground text-[12px]">Ay sonu tek tıkla müşteriye özel rapor</div></div></div>
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  );
+}
+
+function IgReelsPage() {
+  const [niche, setNiche] = useState('');
+  const [audience, setAudience] = useState('');
+  const [count, setCount] = useState(10);
+  const [focus, setFocus] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [result, setResult] = useState(null);
+  async function generate() {
+    if (!niche) return toast.error('Niş gir');
+    setLoading(true);
+    try { const d = await api('instagram/reels/generate', { niche, audience, count: Number(count), focus }); setResult(d); toast.success(`${d.ideas?.length||0} fikir üretildi`); }
+    catch(e) { toast.error(e.message); } finally { setLoading(false); }
+  }
+  return (
+    <div>
+      <PageHeader title="Reels Fikir Üretici" subtitle="Viral potansiyelli reel konseptleri, hook, senaryo ve hashtag paketi" icon={Scissors} actions={<Badge className="bg-fuchsia-100 text-fuchsia-700 hover:bg-fuchsia-100">Instagram · AI</Badge>} />
+      <Card className="border-border mb-5"><CardContent className="p-4 grid grid-cols-4 gap-3">
+        <Input placeholder="Niş (örn: kafe, moda, fitness)" value={niche} onChange={(e)=>setNiche(e.target.value)} className="h-10 col-span-1"/>
+        <Input placeholder="Hedef kitle (opsiyonel)" value={audience} onChange={(e)=>setAudience(e.target.value)} className="h-10 col-span-1"/>
+        <Input placeholder="Odak (opsiyonel)" value={focus} onChange={(e)=>setFocus(e.target.value)} className="h-10 col-span-1"/>
+        <div className="flex gap-2">
+          <Input type="number" value={count} onChange={(e)=>setCount(e.target.value)} className="h-10 w-20" min={3} max={30}/>
+          <Button onClick={generate} disabled={loading} className="h-10 flex-1 bg-gradient-to-r from-fuchsia-600 to-pink-600 text-white hover:opacity-90">{loading?<Loader2 className="h-4 w-4 animate-spin"/>:<><Sparkles className="h-4 w-4 mr-1"/>Üret</>}</Button>
+        </div>
+      </CardContent></Card>
+      {result?.ideas && (
+        <div className="grid grid-cols-2 gap-4">
+          {result.ideas.map((idea, i) => (
+            <Card key={i} className="border-border">
+              <CardHeader className="pb-2">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex-1">
+                    <div className="flex items-center gap-2 mb-1">
+                      <Badge variant="outline" className="text-[10px]">#{i+1}</Badge>
+                      <Badge className="bg-fuchsia-100 text-fuchsia-700 hover:bg-fuchsia-100 text-[10px]">Viral {idea.virality_score}/100</Badge>
+                      <Badge variant="outline" className="text-[10px]">{idea.difficulty}</Badge>
+                    </div>
+                    <CardTitle className="text-[14px] leading-snug">{idea.concept}</CardTitle>
+                  </div>
+                  <CopyBtn text={JSON.stringify(idea, null, 2)} label=""/>
+                </div>
+              </CardHeader>
+              <CardContent className="space-y-2 text-[12.5px]">
+                <div><span className="text-muted-foreground text-[11px] uppercase font-semibold">Hook:</span> <span className="font-medium">{idea.hook}</span></div>
+                <div><span className="text-muted-foreground text-[11px] uppercase font-semibold">Senaryo:</span>
+                  <ul className="mt-1 space-y-0.5 pl-3">{(idea.script||[]).map((s,idx)=><li key={idx} className="text-[12px]">· <b>{s.time}</b> {s.action} <i className="text-muted-foreground">{s.voiceover}</i></li>)}</ul>
+                </div>
+                <div><span className="text-muted-foreground text-[11px] uppercase font-semibold">Ses:</span> {idea.trending_audio_suggestion}</div>
+                <div className="p-2 rounded bg-muted/40"><span className="text-muted-foreground text-[11px] uppercase font-semibold block mb-0.5">Caption:</span>{idea.caption}</div>
+                <div className="flex flex-wrap gap-1">{(idea.hashtags||[]).map((h,idx)=><Badge key={idx} variant="secondary" className="text-[10px]">{h}</Badge>)}</div>
+                <div className="text-[11.5px] text-muted-foreground pt-1 border-t border-border"><b>Neden viral:</b> {idea.why_works} · Erişim: {idea.estimated_reach}</div>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function IgCaptionPage() {
+  const [topic, setTopic] = useState('');
+  const [tone, setTone] = useState('engaging');
+  const [niche, setNiche] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [result, setResult] = useState(null);
+  async function generate() {
+    if (!topic) return toast.error('Konu gir');
+    setLoading(true);
+    try { const d = await api('instagram/caption/generate', { topic, tone, niche }); setResult(d); toast.success('Caption üretildi'); }
+    catch(e) { toast.error(e.message); } finally { setLoading(false); }
+  }
+  return (
+    <div>
+      <PageHeader title="Caption Yazarı" subtitle="Algoritma dostu, etkileşim tetikleyen post açıklamaları + hashtag paketi" icon={PenTool} actions={<Badge className="bg-pink-100 text-pink-700 hover:bg-pink-100">Instagram · AI</Badge>} />
+      <Card className="border-border mb-5"><CardContent className="p-4 grid grid-cols-4 gap-3">
+        <Input placeholder="Konu / post içeriği" value={topic} onChange={(e)=>setTopic(e.target.value)} className="h-10 col-span-2"/>
+        <Select value={tone} onValueChange={setTone}><SelectTrigger className="h-10"><SelectValue/></SelectTrigger><SelectContent>
+          <SelectItem value="engaging">Etkileşimli</SelectItem><SelectItem value="professional">Profesyonel</SelectItem><SelectItem value="casual">Samimi</SelectItem><SelectItem value="funny">Eğlenceli</SelectItem><SelectItem value="inspiring">İlham verici</SelectItem>
+        </SelectContent></Select>
+        <div className="flex gap-2"><Input placeholder="Niş" value={niche} onChange={(e)=>setNiche(e.target.value)} className="h-10 flex-1"/><Button onClick={generate} disabled={loading} className="h-10 bg-gradient-to-r from-pink-600 to-orange-500 text-white hover:opacity-90">{loading?<Loader2 className="h-4 w-4 animate-spin"/>:<Sparkles className="h-4 w-4"/>}</Button></div>
+      </CardContent></Card>
+      {result && (
+        <div className="grid grid-cols-3 gap-4">
+          <div className="col-span-2 space-y-3">
+            {(result.captions||[]).map((c, i) => (
+              <Card key={i} className="border-border">
+                <CardHeader className="pb-2"><div className="flex items-center justify-between"><div className="flex items-center gap-2"><CardTitle className="text-[14px]">{c.version_name}</CardTitle><Badge variant="outline" className="text-[10px]">{c.estimated_engagement}</Badge></div><CopyBtn text={c.text}/></div></CardHeader>
+                <CardContent className="text-[13px] whitespace-pre-wrap">{c.text}<div className="mt-2 pt-2 border-t border-border text-[12px] text-muted-foreground"><b>CTA:</b> {c.cta}</div></CardContent>
+              </Card>
+            ))}
+          </div>
+          <div className="space-y-3">
+            <Card className="border-border"><CardHeader className="pb-2"><CardTitle className="text-[14px]">Hashtag Paketi</CardTitle></CardHeader><CardContent className="space-y-3 text-[12px]">
+              {['small','medium','large','niche'].map(k => result.hashtags?.[k]?.length ? (
+                <div key={k}><div className="text-[10px] uppercase text-muted-foreground font-semibold mb-1">{k==='small'?'Küçük (1K-10K)':k==='medium'?'Orta (10K-100K)':k==='large'?'Büyük (100K+)':'Niş özel'}</div>
+                <div className="flex flex-wrap gap-1">{result.hashtags[k].map((h,i)=><Badge key={i} variant="secondary" className="text-[10px]">{h}</Badge>)}</div></div>
+              ) : null)}
+              <CopyBtn text={Object.values(result.hashtags||{}).flat().join(' ')} label="Tümünü kopyala"/>
+            </CardContent></Card>
+            <Card className="border-border"><CardContent className="p-4 text-[12.5px]"><div className="font-semibold mb-1">🕐 En iyi zaman</div><div className="text-muted-foreground">{result.best_time_to_post}</div>
+              <div className="font-semibold mt-3 mb-1">💡 İpuçları</div><ul className="space-y-1 text-muted-foreground">{(result.engagement_tips||[]).map((t,i)=><li key={i}>· {t}</li>)}</ul>
+            </CardContent></Card>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function IgCarouselPage() {
+  const [topic, setTopic] = useState('');
+  const [slides, setSlides] = useState(8);
+  const [niche, setNiche] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [result, setResult] = useState(null);
+  async function generate() {
+    if (!topic) return toast.error('Konu gir');
+    setLoading(true);
+    try { const d = await api('instagram/carousel/generate', { topic, slides: Number(slides), niche }); setResult(d); toast.success('Carousel üretildi'); }
+    catch(e) { toast.error(e.message); } finally { setLoading(false); }
+  }
+  return (
+    <div>
+      <PageHeader title="Carousel Üretici" subtitle="Kaydırma oranı yüksek çok slaytlı post fikirleri" icon={GalleryHorizontal} actions={<Badge className="bg-purple-100 text-purple-700 hover:bg-purple-100">Instagram · AI</Badge>} />
+      <Card className="border-border mb-5"><CardContent className="p-4 grid grid-cols-4 gap-3">
+        <Input placeholder="Konu" value={topic} onChange={(e)=>setTopic(e.target.value)} className="h-10 col-span-2"/>
+        <Input placeholder="Niş (opsiyonel)" value={niche} onChange={(e)=>setNiche(e.target.value)} className="h-10"/>
+        <div className="flex gap-2"><Input type="number" min={3} max={10} value={slides} onChange={(e)=>setSlides(e.target.value)} className="h-10 w-20"/><Button onClick={generate} disabled={loading} className="h-10 flex-1 bg-gradient-to-r from-purple-600 to-fuchsia-600 text-white hover:opacity-90">{loading?<Loader2 className="h-4 w-4 animate-spin"/>:<Sparkles className="h-4 w-4"/>}</Button></div>
+      </CardContent></Card>
+      {result && (
+        <div className="space-y-4">
+          <Card className="border-border"><CardHeader><CardTitle className="text-[16px]">{result.title}</CardTitle><CardDescription><b>Swipe hook:</b> {result.swipe_hook} · <b>Kaydedilme:</b> {result.estimated_saves}</CardDescription></CardHeader></Card>
+          <div className="grid grid-cols-4 gap-3">
+            <Card className="border-fuchsia-200 bg-fuchsia-50/40"><CardContent className="p-4"><div className="text-[10px] uppercase font-semibold text-fuchsia-700 mb-2">Kapak</div><div className="text-[14px] font-bold leading-snug">{result.cover_slide?.headline}</div><div className="text-[12px] text-muted-foreground mt-1">{result.cover_slide?.subhead}</div><div className="text-[10.5px] text-fuchsia-700 mt-2 italic">🎨 {result.cover_slide?.visual_direction}</div></CardContent></Card>
+            {(result.slides||[]).map(s => (
+              <Card key={s.index} className="border-border"><CardContent className="p-4"><div className="text-[10px] uppercase font-semibold text-muted-foreground mb-2">Slayt {s.index}</div><div className="text-[13.5px] font-semibold leading-snug">{s.headline}</div><div className="text-[12px] mt-1">{s.body}</div><div className="text-[10.5px] text-muted-foreground mt-2 italic">🎨 {s.visual_direction}</div></CardContent></Card>
+            ))}
+            <Card className="border-orange-200 bg-orange-50/40"><CardContent className="p-4"><div className="text-[10px] uppercase font-semibold text-orange-700 mb-2">CTA Final</div><div className="text-[14px] font-bold leading-snug">{result.cta_slide?.headline}</div><div className="text-[12px] mt-1">{result.cta_slide?.body}</div></CardContent></Card>
+          </div>
+          <Card className="border-border"><CardContent className="p-4"><div className="text-[10px] uppercase font-semibold text-muted-foreground mb-1">Caption</div><div className="text-[13px] whitespace-pre-wrap">{result.caption}</div><div className="flex flex-wrap gap-1 mt-3">{(result.hashtags||[]).map((h,i)=><Badge key={i} variant="secondary" className="text-[10px]">{h}</Badge>)}</div><div className="text-[11.5px] text-muted-foreground mt-3 border-t border-border pt-2">💡 {result.why_shareable}</div></CardContent></Card>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function IgStoryPage() {
+  const [niche, setNiche] = useState('');
+  const [goal, setGoal] = useState('engagement');
+  const [count, setCount] = useState(8);
+  const [loading, setLoading] = useState(false);
+  const [result, setResult] = useState(null);
+  async function generate() {
+    if (!niche) return toast.error('Niş gir');
+    setLoading(true);
+    try { const d = await api('instagram/story/generate', { niche, goal, count: Number(count) }); setResult(d); toast.success('Story fikirleri üretildi'); }
+    catch(e) { toast.error(e.message); } finally { setLoading(false); }
+  }
+  return (
+    <div>
+      <PageHeader title="Story Fikirleri" subtitle="Sticker/poll/quiz kullanan yüksek etkileşimli story serisi" icon={Layers} actions={<Badge className="bg-fuchsia-100 text-fuchsia-700 hover:bg-fuchsia-100">Instagram · AI</Badge>} />
+      <Card className="border-border mb-5"><CardContent className="p-4 grid grid-cols-4 gap-3">
+        <Input placeholder="Niş" value={niche} onChange={(e)=>setNiche(e.target.value)} className="h-10 col-span-2"/>
+        <Select value={goal} onValueChange={setGoal}><SelectTrigger className="h-10"><SelectValue/></SelectTrigger><SelectContent>
+          <SelectItem value="engagement">Etkileşim</SelectItem><SelectItem value="sales">Satış</SelectItem><SelectItem value="dm">DM getir</SelectItem><SelectItem value="link_click">Link tıklama</SelectItem><SelectItem value="community">Topluluk</SelectItem>
+        </SelectContent></Select>
+        <div className="flex gap-2"><Input type="number" min={3} max={20} value={count} onChange={(e)=>setCount(e.target.value)} className="h-10 w-20"/><Button onClick={generate} disabled={loading} className="h-10 flex-1 bg-gradient-to-r from-fuchsia-600 to-pink-600 text-white hover:opacity-90">{loading?<Loader2 className="h-4 w-4 animate-spin"/>:<Sparkles className="h-4 w-4"/>}</Button></div>
+      </CardContent></Card>
+      {result?.stories && (
+        <div>
+          <div className="grid grid-cols-3 gap-3 mb-4">
+            {result.stories.map((s, i) => (
+              <Card key={i} className="border-border overflow-hidden">
+                <div className="aspect-[9/16] bg-gradient-to-br from-fuchsia-500 via-pink-500 to-orange-500 flex flex-col justify-between p-4 text-white relative">
+                  <div><Badge className="bg-white/20 text-white border-white/30 hover:bg-white/20 text-[10px] backdrop-blur">{s.type}</Badge></div>
+                  <div className="text-center"><div className="text-[15px] font-bold leading-tight drop-shadow">{s.text}</div></div>
+                  <div className="text-[10.5px] opacity-90 bg-black/20 rounded p-1.5 backdrop-blur"><b>Sticker:</b> {s.sticker_use}</div>
+                </div>
+                <CardContent className="p-3 text-[12px] space-y-1">
+                  <div><b>Konsept:</b> {s.concept}</div>
+                  <div className="text-muted-foreground"><b>CTA:</b> {s.cta}</div>
+                  <div className="text-[11px] text-muted-foreground italic border-t border-border pt-1 mt-1">💡 {s.why_works}</div>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+          {result.sequence_tip && <Card className="border-border"><CardContent className="p-4 text-[13px]"><b>Sıralama önerisi:</b> {result.sequence_tip}</CardContent></Card>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function IgBioPage() {
+  const [currentBio, setCurrentBio] = useState('');
+  const [niche, setNiche] = useState('');
+  const [goal, setGoal] = useState('daha fazla takipçi');
+  const [usp, setUsp] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [result, setResult] = useState(null);
+  async function generate() {
+    if (!niche) return toast.error('Niş gir');
+    setLoading(true);
+    try { const d = await api('instagram/bio/optimize', { currentBio, niche, goal, usp }); setResult(d); toast.success('Bio önerileri üretildi'); }
+    catch(e) { toast.error(e.message); } finally { setLoading(false); }
+  }
+  return (
+    <div>
+      <PageHeader title="Bio Optimizer" subtitle="150 karakter içinde convert eden bio önerileri" icon={Wand2} actions={<Badge className="bg-pink-100 text-pink-700 hover:bg-pink-100">Instagram · AI</Badge>} />
+      <Card className="border-border mb-5"><CardContent className="p-4 grid grid-cols-2 gap-3">
+        <Textarea placeholder="Mevcut bio (varsa)" value={currentBio} onChange={(e)=>setCurrentBio(e.target.value)} className="min-h-[80px]" maxLength={150}/>
+        <div className="space-y-2">
+          <Input placeholder="Niş (örn: iş koçu)" value={niche} onChange={(e)=>setNiche(e.target.value)} className="h-10"/>
+          <Input placeholder="Amaç (örn: satış, followers)" value={goal} onChange={(e)=>setGoal(e.target.value)} className="h-10"/>
+          <div className="flex gap-2"><Input placeholder="USP / farklılık" value={usp} onChange={(e)=>setUsp(e.target.value)} className="h-10 flex-1"/><Button onClick={generate} disabled={loading} className="h-10 bg-gradient-to-r from-pink-600 to-orange-500 text-white hover:opacity-90">{loading?<Loader2 className="h-4 w-4 animate-spin"/>:<Sparkles className="h-4 w-4"/>}</Button></div>
+        </div>
+      </CardContent></Card>
+      {result && (
+        <div className="space-y-3">
+          {result.current_analysis && <Card className="border-amber-200 bg-amber-50/40"><CardContent className="p-3 text-[12.5px]"><b>Mevcut bio analizi:</b> {result.current_analysis}</CardContent></Card>}
+          <div className="grid grid-cols-2 gap-3">
+            {(result.suggestions||[]).map((s,i) => (
+              <Card key={i} className="border-border">
+                <CardHeader className="pb-2"><div className="flex items-center justify-between"><CardTitle className="text-[14px]">{s.version_name}</CardTitle><CopyBtn text={s.bio}/></div></CardHeader>
+                <CardContent className="text-[13.5px]">
+                  <div className="p-3 rounded-lg bg-muted/50 font-mono whitespace-pre-wrap">{s.bio}</div>
+                  <div className="text-[11px] text-muted-foreground mt-2"><b>{s.bio?.length||0}/150</b> · {s.emojis_used}</div>
+                  <div className="text-[12px] mt-2 pt-2 border-t border-border">💡 {s.why}</div>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+          <Card className="border-border"><CardContent className="p-4 text-[12.5px] grid grid-cols-3 gap-4">
+            <div><div className="font-semibold mb-1">Highlight önerisi</div><div className="flex flex-wrap gap-1">{(result.highlights_recommendation||[]).map((h,i)=><Badge key={i} variant="secondary" className="text-[10px]">{h}</Badge>)}</div></div>
+            <div><div className="font-semibold mb-1">Link stratejisi</div><div className="text-muted-foreground">{result.link_in_bio_suggestion}</div></div>
+            <div><div className="font-semibold mb-1">Profil fotoğrafı</div><div className="text-muted-foreground">{result.profile_pic_tip}</div></div>
+          </CardContent></Card>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function IgHashtagsPage() {
+  const [topic, setTopic] = useState('');
+  const [niche, setNiche] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [result, setResult] = useState(null);
+  async function generate() {
+    if (!topic) return toast.error('Konu gir');
+    setLoading(true);
+    try { const d = await api('instagram/hashtags/research', { topic, niche }); setResult(d); toast.success('Hashtag seti hazır'); }
+    catch(e) { toast.error(e.message); } finally { setLoading(false); }
+  }
+  return (
+    <div>
+      <PageHeader title="Hashtag Araştırma" subtitle="Boyut/rekabet dengeli 30'luk hashtag paketleri" icon={Hash} actions={<Badge className="bg-blue-100 text-blue-700 hover:bg-blue-100">Instagram · AI</Badge>} />
+      <Card className="border-border mb-5"><CardContent className="p-4 flex gap-3">
+        <Input placeholder="Konu / anahtar kelime" value={topic} onChange={(e)=>setTopic(e.target.value)} className="h-10 flex-1"/>
+        <Input placeholder="Niş" value={niche} onChange={(e)=>setNiche(e.target.value)} className="h-10 flex-1"/>
+        <Button onClick={generate} disabled={loading} className="h-10 bg-gradient-to-r from-blue-600 to-indigo-600 text-white hover:opacity-90">{loading?<Loader2 className="h-4 w-4 animate-spin"/>:<><Search className="h-4 w-4 mr-1"/>Araştır</>}</Button>
+      </CardContent></Card>
+      {result && (
+        <div className="space-y-4">
+          <Card className="border-border"><CardHeader className="pb-2"><div className="flex items-center justify-between"><CardTitle className="text-[15px]">Önerilen 30'luk Set</CardTitle><CopyBtn text={(result.recommended_set_30||[]).join(' ')} label="Tümünü kopyala"/></div></CardHeader><CardContent><div className="flex flex-wrap gap-1.5">{(result.recommended_set_30||[]).map((h,i)=><Badge key={i} className="bg-foreground text-background hover:bg-foreground/90 text-[11px]">{h}</Badge>)}</div></CardContent></Card>
+          <div className="grid grid-cols-2 gap-3">
+            {[
+              { title: 'Küçük (Düşük rekabet)', data: result.small_tags, color: 'emerald' },
+              { title: 'Orta (Denge)', data: result.medium_tags, color: 'blue' },
+              { title: 'Büyük (Yüksek volüm)', data: result.large_tags, color: 'purple' },
+              { title: 'Niş özel', data: result.niche_specific, color: 'pink' },
+            ].map(g => (
+              <Card key={g.title} className="border-border"><CardHeader className="pb-2"><CardTitle className="text-[13.5px]">{g.title}</CardTitle></CardHeader><CardContent className="space-y-1.5">
+                {(g.data||[]).map((h,i)=><div key={i} className="flex items-center justify-between text-[12px] py-1 border-b border-border last:border-0"><span className="font-semibold">{h.tag}</span><span className="text-muted-foreground">{h.volume} · {h.competition || h.reason || ''}</span></div>)}
+              </CardContent></Card>
+            ))}
+          </div>
+          {result.avoid_these?.length ? <Card className="border-red-200 bg-red-50/40"><CardContent className="p-3 text-[12.5px]"><b>⚠️ Kullanma:</b> {result.avoid_these.join(', ')}</CardContent></Card> : null}
+          {result.strategy_tip && <Card className="border-border"><CardContent className="p-4 text-[13px]"><b>Strateji:</b> {result.strategy_tip}</CardContent></Card>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function IgTrendsPage() {
+  const [niche, setNiche] = useState('genel');
+  const [loading, setLoading] = useState(false);
+  const [result, setResult] = useState(null);
+  async function explore() {
+    setLoading(true);
+    try { const d = await api('instagram/trends/explore', { niche }); setResult(d); toast.success('Trendler yüklendi'); }
+    catch(e) { toast.error(e.message); } finally { setLoading(false); }
+  }
+  return (
+    <div>
+      <PageHeader title="Instagram Trend Kaşifi" subtitle="Yükselen formatlar, sesler, hashtag'ler ve içerik açıları" icon={TrendingUp} />
+      <Card className="border-border mb-5"><CardContent className="p-4 flex gap-3"><Input placeholder="Niş (örn: moda, teknoloji, yemek)" value={niche} onChange={(e)=>setNiche(e.target.value)} className="h-10 max-w-md"/><Button onClick={explore} disabled={loading} className="h-10 bg-foreground text-background hover:bg-foreground/90">{loading?<Loader2 className="h-4 w-4 animate-spin"/>:<><Flame className="h-4 w-4 mr-1"/>Trendleri Getir</>}</Button></CardContent></Card>
+      {result && (
+        <div className="grid grid-cols-2 gap-4">
+          <Card className="border-border"><CardHeader><CardTitle className="text-[14px]">🔥 Yükselen Formatlar</CardTitle></CardHeader><CardContent className="space-y-2">
+            {(result.trending_formats||[]).map((f,i)=><div key={i} className="p-2.5 rounded-lg border border-border text-[12.5px]"><div className="flex items-center justify-between mb-0.5"><b>{f.format}</b><Badge className="bg-fuchsia-100 text-fuchsia-700 hover:bg-fuchsia-100 text-[10px]">V{f.virality}</Badge></div><div className="text-muted-foreground text-[11.5px]">{f.description}</div></div>)}
+          </CardContent></Card>
+          <Card className="border-border"><CardHeader><CardTitle className="text-[14px]">🎵 Ses Trendleri</CardTitle></CardHeader><CardContent className="space-y-2">
+            {(result.trending_audio_styles||[]).map((a,i)=><div key={i} className="p-2.5 rounded-lg border border-border text-[12.5px]"><b>{a.style}</b><div className="text-[11.5px] text-muted-foreground">İçin: {a.best_for} · Örnek: {a.example}</div></div>)}
+          </CardContent></Card>
+          <Card className="border-border"><CardHeader><CardTitle className="text-[14px]"># Yükselen Etiketler</CardTitle></CardHeader><CardContent className="flex flex-wrap gap-1.5">
+            {(result.hot_hashtags||[]).map((h,i)=><Badge key={i} variant="secondary" className="text-[11px]">{h.tag} <span className="ml-1 text-emerald-600">{h.growth}</span></Badge>)}
+          </CardContent></Card>
+          <Card className="border-border"><CardHeader><CardTitle className="text-[14px]">📈 İçerik Açıları</CardTitle></CardHeader><CardContent className="space-y-2">
+            {(result.content_angles_rising||[]).map((c,i)=><div key={i} className="p-2.5 rounded-lg border border-border text-[12.5px]"><div className="flex items-center justify-between"><b>{c.angle}</b><Badge variant="outline" className="text-[10px]">{c.score}/100</Badge></div><div className="text-[11.5px] text-muted-foreground">Nişler: {(c.niches_working||[]).join(', ')}</div></div>)}
+          </CardContent></Card>
+          {result.declining_formats?.length ? <Card className="border-red-200 bg-red-50/40 col-span-2"><CardContent className="p-3 text-[12.5px]"><b>⬇️ Düşüşteki formatlar:</b> {result.declining_formats.join(', ')}</CardContent></Card> : null}
+          {result.seasonal_opportunities?.length ? <Card className="border-border col-span-2"><CardHeader><CardTitle className="text-[14px]">📅 Sezonluk Fırsatlar</CardTitle></CardHeader><CardContent className="grid grid-cols-3 gap-2 text-[12.5px]">{result.seasonal_opportunities.map((s,i)=><div key={i} className="p-2 rounded border border-border"><b>{s.topic}</b><div className="text-[11px] text-muted-foreground">{s.peak_period}</div></div>)}</CardContent></Card> : null}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function IgCompetitorPage() {
+  const [form, setForm] = useState({ competitorHandle: '', niche: '', followerCount: '', engagementRate: '', observations: '' });
+  const [loading, setLoading] = useState(false);
+  const [result, setResult] = useState(null);
+  async function analyze() {
+    if (!form.competitorHandle) return toast.error('Rakip handle gir');
+    setLoading(true);
+    try { const d = await api('instagram/competitor/analyze', form); setResult(d); toast.success('Analiz tamam'); }
+    catch(e) { toast.error(e.message); } finally { setLoading(false); }
+  }
+  const set = (k,v) => setForm(f => ({ ...f, [k]: v }));
+  return (
+    <div>
+      <PageHeader title="Instagram Rakip Analizi" subtitle="Rakibi anlat, AI derin analiz + geride bırakma stratejisi versin" icon={Target} />
+      <Card className="border-border mb-5"><CardContent className="p-4 grid grid-cols-4 gap-3">
+        <Input placeholder="@rakiphandle" value={form.competitorHandle} onChange={(e)=>set('competitorHandle',e.target.value)} className="h-10"/>
+        <Input placeholder="Niş" value={form.niche} onChange={(e)=>set('niche',e.target.value)} className="h-10"/>
+        <Input placeholder="Takipçi (örn: 45K)" value={form.followerCount} onChange={(e)=>set('followerCount',e.target.value)} className="h-10"/>
+        <Input placeholder="Etkileşim (örn: 4.2%)" value={form.engagementRate} onChange={(e)=>set('engagementRate',e.target.value)} className="h-10"/>
+        <Textarea placeholder="Gözlemlerin: ne tür içerik yayınlıyor, ton, sıkça kullandığı format vs." value={form.observations} onChange={(e)=>set('observations',e.target.value)} className="col-span-3 min-h-[60px]"/>
+        <Button onClick={analyze} disabled={loading} className="h-full bg-foreground text-background hover:bg-foreground/90">{loading?<Loader2 className="h-4 w-4 animate-spin"/>:<><Target className="h-4 w-4 mr-1"/>Analiz Et</>}</Button>
+      </CardContent></Card>
+      {result && (
+        <div className="grid grid-cols-2 gap-4">
+          <Card className="border-border col-span-2"><CardContent className="p-5"><div className="text-[10px] uppercase font-semibold text-muted-foreground mb-2">Konumlanma & Strateji</div><div className="text-[14px] mb-2">{result.positioning_analysis}</div><div className="text-[13px] text-muted-foreground">{result.content_strategy}</div></CardContent></Card>
+          <Card className="border-emerald-200 bg-emerald-50/30"><CardHeader className="pb-2"><CardTitle className="text-[14px]">✅ Güçlü yönleri</CardTitle></CardHeader><CardContent className="text-[12.5px] space-y-1">{(result.strengths||[]).map((s,i)=><div key={i}>· {s}</div>)}</CardContent></Card>
+          <Card className="border-red-200 bg-red-50/30"><CardHeader className="pb-2"><CardTitle className="text-[14px]">❌ Zayıf yönleri</CardTitle></CardHeader><CardContent className="text-[12.5px] space-y-1">{(result.weaknesses||[]).map((s,i)=><div key={i}>· {s}</div>)}</CardContent></Card>
+          <Card className="border-border"><CardHeader className="pb-2"><CardTitle className="text-[14px]">🎯 Yakalanabilir Açıklar</CardTitle></CardHeader><CardContent className="text-[12.5px] space-y-1">{(result.gaps_to_exploit||[]).map((s,i)=><div key={i}>· {s}</div>)}</CardContent></Card>
+          <Card className="border-border"><CardHeader className="pb-2"><CardTitle className="text-[14px]">💡 Adapt edilebilir</CardTitle></CardHeader><CardContent className="text-[12.5px] space-y-1">{(result.steal_worthy_ideas||[]).map((s,i)=><div key={i}>· {s}</div>)}</CardContent></Card>
+          <Card className="border-fuchsia-200 bg-fuchsia-50/30 col-span-2"><CardHeader className="pb-2"><CardTitle className="text-[15px]">🏆 Geride Bırakma Playbook'u <Badge className="ml-2 bg-fuchsia-600 hover:bg-fuchsia-600">{result.outperform_score}/100</Badge> <span className="ml-2 text-[11px] text-muted-foreground">~{result.outperform_timeline_months} ay</span></CardTitle></CardHeader><CardContent className="text-[13px] space-y-1.5">{(result.differentiation_playbook||[]).map((s,i)=><div key={i} className="flex gap-2"><span className="text-fuchsia-600 font-bold">{i+1}.</span> {s}</div>)}</CardContent></Card>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function IgClientsPage() {
+  const [clients, setClients] = useState([]);
+  const [form, setForm] = useState({ id: null, name: '', handle: '', niche: '', monthlyFee: '', status: 'active', notes: '', deliverables: { reels: 4, posts: 8, stories: 20, carousels: 2 } });
+  const [dialogOpen, setDialogOpen] = useState(false);
+  async function refresh() { const d = await fetch('/api/instagram/clients').then(r=>r.json()); setClients(d.items||[]); }
+  useEffect(() => { refresh(); }, []);
+  async function save() {
+    if (!form.name) return toast.error('İsim gir');
+    try { await api('instagram/clients', form); toast.success('Kaydedildi'); setDialogOpen(false); setForm({ id: null, name: '', handle: '', niche: '', monthlyFee: '', status: 'active', notes: '', deliverables: { reels: 4, posts: 8, stories: 20, carousels: 2 } }); refresh(); }
+    catch(e) { toast.error(e.message); }
+  }
+  async function del(id) { if (!confirm('Silinsin mi?')) return; await apiDelete('instagram/clients', id); refresh(); toast.success('Silindi'); }
+  function edit(c) { setForm({ ...c, monthlyFee: String(c.monthlyFee||''), deliverables: c.deliverables || { reels: 0, posts: 0, stories: 0, carousels: 0 } }); setDialogOpen(true); }
+  const totalMRR = clients.filter(c=>c.status==='active').reduce((s,c)=>s+Number(c.monthlyFee||0),0);
+  return (
+    <div>
+      <PageHeader title="Müşteriler (CRM)" subtitle="Ajans müşterilerini yönet, deliverable ve gelir takibi" icon={Briefcase} actions={
+        <Button onClick={()=>{ setForm({ id: null, name:'', handle:'', niche:'', monthlyFee:'', status:'active', notes:'', deliverables:{reels:4,posts:8,stories:20,carousels:2}}); setDialogOpen(true); }} className="bg-gradient-to-r from-fuchsia-600 to-pink-600 text-white hover:opacity-90"><Plus className="h-4 w-4 mr-1"/>Yeni Müşteri</Button>
+      }/>
+      <div className="grid grid-cols-4 gap-3 mb-5">
+        <StatCard icon={Briefcase} label="Toplam" value={clients.length} />
+        <StatCard icon={Zap} label="Aktif" value={clients.filter(c=>c.status==='active').length} />
+        <StatCard icon={DollarSign} label="MRR" value={`₺${totalMRR.toLocaleString('tr-TR')}`} sub="aylık tekrarlayan" />
+        <StatCard icon={TrendingUp} label="Yıllık" value={`₺${(totalMRR*12).toLocaleString('tr-TR')}`} sub="proje edilen" />
+      </div>
+      {clients.length === 0 ? (
+        <EmptyState title="Müşteri yok" subtitle="İlk müşterini eklemek için yukarıdaki butona bas" icon={Briefcase}/>
+      ) : (
+        <div className="grid grid-cols-2 gap-4">
+          {clients.map(c => (
+            <Card key={c.id} className="border-border">
+              <CardHeader className="pb-3">
+                <div className="flex items-start gap-3">
+                  <div className="h-12 w-12 rounded-xl bg-gradient-to-br from-fuchsia-500 to-orange-500 text-white flex items-center justify-center font-bold text-[16px]">{(c.name||'?')[0]}</div>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2"><CardTitle className="text-[15px] truncate">{c.name}</CardTitle><Badge className={c.status==='active'?'bg-emerald-100 text-emerald-700 hover:bg-emerald-100':'bg-muted text-muted-foreground'}>{c.status}</Badge></div>
+                    <div className="text-[12px] text-muted-foreground">@{c.handle || '—'} · {c.niche || 'niş yok'}</div>
+                  </div>
+                  <div className="text-right">
+                    <div className="text-[16px] font-bold">₺{Number(c.monthlyFee||0).toLocaleString('tr-TR')}</div>
+                    <div className="text-[10.5px] text-muted-foreground">/ay</div>
+                  </div>
+                </div>
+              </CardHeader>
+              <CardContent className="pt-0">
+                <div className="grid grid-cols-4 gap-1.5 text-[11px]">
+                  <div className="p-2 rounded-lg bg-muted/40 text-center"><div className="font-bold text-[14px]">{c.deliverables?.reels || 0}</div><div className="text-muted-foreground">Reels</div></div>
+                  <div className="p-2 rounded-lg bg-muted/40 text-center"><div className="font-bold text-[14px]">{c.deliverables?.posts || 0}</div><div className="text-muted-foreground">Post</div></div>
+                  <div className="p-2 rounded-lg bg-muted/40 text-center"><div className="font-bold text-[14px]">{c.deliverables?.stories || 0}</div><div className="text-muted-foreground">Story</div></div>
+                  <div className="p-2 rounded-lg bg-muted/40 text-center"><div className="font-bold text-[14px]">{c.deliverables?.carousels || 0}</div><div className="text-muted-foreground">Carousel</div></div>
+                </div>
+                {c.notes && <div className="text-[12px] text-muted-foreground mt-3 p-2 rounded bg-muted/30">📝 {c.notes}</div>}
+                <div className="flex gap-2 mt-3">
+                  <Button size="sm" variant="outline" className="flex-1" onClick={()=>edit(c)}>Düzenle</Button>
+                  <Button size="sm" variant="outline" className="text-red-600" onClick={()=>del(c.id)}><Trash2 className="h-3.5 w-3.5"/></Button>
+                </div>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      )}
+      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+        <DialogContent className="max-w-lg">
+          <div className="space-y-3">
+            <h2 className="text-[18px] font-semibold">{form.id ? 'Müşteri Düzenle' : 'Yeni Müşteri'}</h2>
+            <div className="grid grid-cols-2 gap-2">
+              <Input placeholder="İsim (Marka adı)" value={form.name} onChange={(e)=>setForm({...form,name:e.target.value})}/>
+              <Input placeholder="@handle" value={form.handle} onChange={(e)=>setForm({...form,handle:e.target.value})}/>
+              <Input placeholder="Niş" value={form.niche} onChange={(e)=>setForm({...form,niche:e.target.value})}/>
+              <Input type="number" placeholder="Aylık ücret (₺)" value={form.monthlyFee} onChange={(e)=>setForm({...form,monthlyFee:e.target.value})}/>
+              <Select value={form.status} onValueChange={(v)=>setForm({...form,status:v})}><SelectTrigger><SelectValue/></SelectTrigger><SelectContent><SelectItem value="active">Aktif</SelectItem><SelectItem value="paused">Duraklatıldı</SelectItem><SelectItem value="ended">Sonlandı</SelectItem></SelectContent></Select>
+              <div className="text-[11px] text-muted-foreground self-center">Aylık deliverable ↓</div>
+            </div>
+            <div className="grid grid-cols-4 gap-2">
+              {['reels','posts','stories','carousels'].map(k=><div key={k}><label className="text-[10px] uppercase text-muted-foreground font-semibold">{k}</label><Input type="number" value={form.deliverables?.[k]||0} onChange={(e)=>setForm({...form,deliverables:{...form.deliverables,[k]:Number(e.target.value)}})}/></div>)}
+            </div>
+            <Textarea placeholder="Notlar" value={form.notes} onChange={(e)=>setForm({...form,notes:e.target.value})} className="min-h-[70px]"/>
+            <div className="flex gap-2"><Button variant="outline" className="flex-1" onClick={()=>setDialogOpen(false)}>İptal</Button><Button className="flex-1 bg-foreground text-background hover:bg-foreground/90" onClick={save}>Kaydet</Button></div>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+function IgReportPage() {
+  const [clients, setClients] = useState([]);
+  const [form, setForm] = useState({ clientId: '', clientName: '', month: new Date().toLocaleDateString('tr-TR',{month:'long',year:'numeric'}), metrics: { reach:'', engagement:'', followers_gained:'', reels_views:'' }, highlights: '', challenges: '' });
+  const [loading, setLoading] = useState(false);
+  const [result, setResult] = useState(null);
+  useEffect(() => { fetch('/api/instagram/clients').then(r=>r.json()).then(d=>setClients(d.items||[])).catch(()=>{}); }, []);
+  async function generate() {
+    if (!form.clientName) return toast.error('Müşteri seç veya isim gir');
+    setLoading(true);
+    try { const d = await api('instagram/report/generate', { clientName: form.clientName, month: form.month, metrics: form.metrics, highlights: form.highlights, challenges: form.challenges }); setResult(d); toast.success('Rapor hazır'); }
+    catch(e) { toast.error(e.message); } finally { setLoading(false); }
+  }
+  return (
+    <div>
+      <PageHeader title="Aylık Müşteri Raporu" subtitle="Metrikleri gir, AI yönetici özeti + strateji önerisiyle profesyonel rapor yazsın" icon={FileText} />
+      <Card className="border-border mb-5"><CardContent className="p-4 space-y-3">
+        <div className="grid grid-cols-3 gap-3">
+          <Select value={form.clientId} onValueChange={(v)=>{ const c = clients.find(x=>x.id===v); setForm(f=>({...f, clientId:v, clientName: c?.name || ''})); }}>
+            <SelectTrigger><SelectValue placeholder="Müşteri seç (CRM'den)"/></SelectTrigger>
+            <SelectContent>{clients.map(c=><SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}</SelectContent>
+          </Select>
+          <Input placeholder="veya elle müşteri adı yaz" value={form.clientName} onChange={(e)=>setForm({...form,clientName:e.target.value})}/>
+          <Input placeholder="Dönem (örn: Kasım 2025)" value={form.month} onChange={(e)=>setForm({...form,month:e.target.value})}/>
+        </div>
+        <div className="grid grid-cols-4 gap-3">
+          <Input placeholder="Reach (örn: 245K)" value={form.metrics.reach} onChange={(e)=>setForm({...form,metrics:{...form.metrics,reach:e.target.value}})}/>
+          <Input placeholder="Engagement (örn: 5.4%)" value={form.metrics.engagement} onChange={(e)=>setForm({...form,metrics:{...form.metrics,engagement:e.target.value}})}/>
+          <Input placeholder="Yeni takipçi (+X)" value={form.metrics.followers_gained} onChange={(e)=>setForm({...form,metrics:{...form.metrics,followers_gained:e.target.value}})}/>
+          <Input placeholder="Reels izlenme" value={form.metrics.reels_views} onChange={(e)=>setForm({...form,metrics:{...form.metrics,reels_views:e.target.value}})}/>
+        </div>
+        <Textarea placeholder="Öne çıkanlar (bu ay ne iyi gitti)" value={form.highlights} onChange={(e)=>setForm({...form,highlights:e.target.value})} className="min-h-[60px]"/>
+        <Textarea placeholder="Zorluklar (bu ay ne zor oldu)" value={form.challenges} onChange={(e)=>setForm({...form,challenges:e.target.value})} className="min-h-[60px]"/>
+        <Button onClick={generate} disabled={loading} className="w-full bg-gradient-to-r from-amber-600 to-orange-600 text-white hover:opacity-90 h-10">{loading?<Loader2 className="h-4 w-4 animate-spin"/>:<><FileText className="h-4 w-4 mr-1"/>Rapor Üret</>}</Button>
+      </CardContent></Card>
+      {result && (
+        <Card className="border-border">
+          <CardHeader><div className="flex items-center justify-between"><div><CardTitle className="text-[18px]">{form.clientName} — {form.month}</CardTitle><CardDescription>AI destekli performans raporu</CardDescription></div><CopyBtn text={JSON.stringify(result,null,2)} label="JSON kopyala"/></div></CardHeader>
+          <CardContent className="space-y-4 text-[13px]">
+            <div className="p-4 rounded-lg bg-muted/40 italic">{result.executive_summary}</div>
+            {result.key_wins?.length ? <div><div className="font-semibold mb-2">🏆 Öne Çıkan Başarılar</div><div className="grid grid-cols-2 gap-2">{result.key_wins.map((w,i)=><div key={i} className="p-2 rounded border border-emerald-200 bg-emerald-50/30 text-[12.5px]">✓ {w}</div>)}</div></div> : null}
+            <div className="grid grid-cols-2 gap-3">{Object.entries(result.kpi_analysis||{}).map(([k,v])=><div key={k} className="p-3 rounded-lg border border-border"><div className="text-[10px] uppercase text-muted-foreground font-semibold">{k}</div><div className="text-[16px] font-bold">{v.value || v.top_post || '—'} {v.change && <span className="text-[12px] text-emerald-600 font-normal">{v.change}</span>}</div><div className="text-[11.5px] text-muted-foreground">{v.insight}</div></div>)}</div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="p-3 rounded-lg border border-emerald-200 bg-emerald-50/30"><div className="font-semibold mb-1.5">Ne Çalıştı</div>{(result.what_worked||[]).map((w,i)=><div key={i} className="text-[12.5px]">✓ {w}</div>)}</div>
+              <div className="p-3 rounded-lg border border-red-200 bg-red-50/30"><div className="font-semibold mb-1.5">Ne Çalışmadı</div>{(result.what_didnt_work||[]).map((w,i)=><div key={i} className="text-[12.5px]">✗ {w}</div>)}</div>
+            </div>
+            <div className="p-4 rounded-lg border border-fuchsia-200 bg-fuchsia-50/20">
+              <div className="font-semibold mb-2">🎯 Gelecek Ay Stratejisi</div>
+              <div className="grid grid-cols-2 gap-3 text-[12.5px]">
+                <div><b>Odak:</b><ul className="mt-1 space-y-0.5">{(result.next_month_strategy?.focus_areas||[]).map((f,i)=><li key={i}>· {f}</li>)}</ul></div>
+                <div><b>Pilarlar:</b><ul className="mt-1 space-y-0.5">{(result.next_month_strategy?.content_pillars||[]).map((f,i)=><li key={i}>· {f}</li>)}</ul></div>
+                <div><b>Hedefler:</b><ul className="mt-1 space-y-0.5">{(result.next_month_strategy?.goals||[]).map((f,i)=><li key={i}>· {f}</li>)}</ul></div>
+                <div><b>Bütçe:</b> {result.next_month_strategy?.budget_recommendation}</div>
+              </div>
+            </div>
+            <div className="p-4 rounded-lg bg-foreground text-background text-[13px]">{result.closing_message}</div>
+          </CardContent>
+        </Card>
+      )}
+    </div>
+  );
+}
+
+function IgDmPage() {
+  const [form, setForm] = useState({ targetType: 'brand', myService: 'Instagram ajans hizmetleri', tone: 'professional', count: 5 });
+  const [loading, setLoading] = useState(false);
+  const [result, setResult] = useState(null);
+  async function generate() {
+    setLoading(true);
+    try { const d = await api('instagram/dm/generate', form); setResult(d); toast.success('Şablonlar hazır'); }
+    catch(e) { toast.error(e.message); } finally { setLoading(false); }
+  }
+  return (
+    <div>
+      <PageHeader title="DM Outreach Şablonları" subtitle="Ajans için müşteri bulma / pitching mesaj şablonları" icon={MessageCircle} />
+      <Card className="border-border mb-5"><CardContent className="p-4 grid grid-cols-4 gap-3">
+        <Select value={form.targetType} onValueChange={(v)=>setForm({...form,targetType:v})}><SelectTrigger><SelectValue/></SelectTrigger><SelectContent>
+          <SelectItem value="brand">Marka</SelectItem><SelectItem value="creator">Creator</SelectItem><SelectItem value="local_business">Yerel işletme</SelectItem><SelectItem value="ecommerce">E-ticaret</SelectItem>
+        </SelectContent></Select>
+        <Input placeholder="Hizmetim (kısaca)" value={form.myService} onChange={(e)=>setForm({...form,myService:e.target.value})} className="col-span-2"/>
+        <Select value={form.tone} onValueChange={(v)=>setForm({...form,tone:v})}><SelectTrigger><SelectValue/></SelectTrigger><SelectContent>
+          <SelectItem value="professional">Profesyonel</SelectItem><SelectItem value="casual">Samimi</SelectItem><SelectItem value="direct">Direkt</SelectItem>
+        </SelectContent></Select>
+        <Button onClick={generate} disabled={loading} className="col-span-4 h-10 bg-foreground text-background hover:bg-foreground/90">{loading?<Loader2 className="h-4 w-4 animate-spin"/>:<><Mail className="h-4 w-4 mr-1"/>Üret</>}</Button>
+      </CardContent></Card>
+      {result?.templates && (
+        <div className="grid grid-cols-2 gap-4">
+          {result.templates.map((t,i) => (
+            <Card key={i} className="border-border">
+              <CardHeader className="pb-2"><div className="flex items-center justify-between"><CardTitle className="text-[14px]">{t.name}</CardTitle><Badge className={t.response_rate_estimate==='yüksek'?'bg-emerald-100 text-emerald-700 hover:bg-emerald-100':'bg-muted'}>{t.response_rate_estimate} cevap</Badge></div></CardHeader>
+              <CardContent className="space-y-2.5 text-[12.5px]">
+                <div className="p-2 rounded bg-muted/40"><div className="text-[10px] uppercase text-muted-foreground font-semibold">İlk mesaj</div><div className="mt-1"><b>{t.subject_line}</b></div><div className="mt-1">{t.opening}</div><div className="mt-1">{t.body}</div><div className="mt-1 italic">{t.cta}</div><div className="mt-2"><CopyBtn text={`${t.subject_line}\n\n${t.opening}\n\n${t.body}\n\n${t.cta}`} label="Kopyala"/></div></div>
+                <div className="p-2 rounded border border-border text-[12px]"><b>Takip 1 (3 gün):</b> {t.follow_up_1}</div>
+                <div className="p-2 rounded border border-border text-[12px]"><b>Takip 2 (1 hafta):</b> {t.follow_up_2}</div>
+                <div className="text-[11.5px] text-muted-foreground"><b>Kişiselleştirme:</b> {(t.personalization_tips||[]).join(' · ')}</div>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function IgChatPage() {
+  const [messages, setMessages] = useState([]);
+  const [input, setInput] = useState('');
+  const [sessionId, setSessionId] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const scrollRef = useRef(null);
+  async function send() {
+    if (!input.trim()) return;
+    const msg = input.trim(); setInput('');
+    setMessages(m => [...m, { role: 'user', content: msg }]);
+    setLoading(true);
+    try {
+      const d = await api('instagram/chat', { session_id: sessionId, message: msg });
+      setSessionId(d.session_id);
+      setMessages(d.messages);
+    } catch(e) { toast.error(e.message); } finally { setLoading(false); }
+  }
+  useEffect(() => { scrollRef.current?.scrollTo(0, scrollRef.current.scrollHeight); }, [messages]);
+  return (
+    <div>
+      <PageHeader title="Instagram AI Asistan" subtitle="Reels algoritması, ajans yönetimi, growth hack — sor sor sor" icon={Bot} actions={<Badge className="bg-fuchsia-100 text-fuchsia-700 hover:bg-fuchsia-100">Instagram · Mode</Badge>}/>
+      <Card className="border-border">
+        <CardContent className="p-0">
+          <div ref={scrollRef} className="h-[500px] overflow-y-auto p-5 space-y-3">
+            {messages.length === 0 && <EmptyState title="Konuşmaya başla" subtitle="Örn: 'kafe için 7 reels fikri', 'ajansımı büyütmek için outreach stratejisi'" icon={Bot}/>}
+            {messages.map((m,i) => (
+              <div key={i} className={`flex ${m.role==='user'?'justify-end':'justify-start'}`}>
+                <div className={`max-w-[75%] rounded-2xl px-4 py-2.5 text-[13.5px] whitespace-pre-wrap ${m.role==='user'?'bg-gradient-to-r from-fuchsia-600 to-pink-600 text-white':'bg-muted'}`}>{m.content}</div>
+              </div>
+            ))}
+            {loading && <div className="flex justify-start"><div className="bg-muted rounded-2xl px-4 py-2.5"><Loader2 className="h-4 w-4 animate-spin"/></div></div>}
+          </div>
+          <div className="border-t border-border p-3 flex gap-2">
+            <Input placeholder="Sorunu yaz…" value={input} onChange={(e)=>setInput(e.target.value)} onKeyDown={(e)=>e.key==='Enter'&&send()} disabled={loading}/>
+            <Button onClick={send} disabled={loading||!input.trim()} className="bg-gradient-to-r from-fuchsia-600 to-pink-600 text-white hover:opacity-90"><Send className="h-4 w-4"/></Button>
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
 /* ============= ROOT ============= */
 function App() {
+  const [platform, setPlatformState] = useState('yt');
   const [active, setActive] = useState('home');
   const [cmdOpen, setCmdOpen] = useState(false);
   const [channel, setChannel] = useState(null);
   const [favorites, setFavorites] = useState([]);
+
+  // load persisted platform on mount
+  useEffect(() => {
+    try {
+      const p = localStorage.getItem('dk_platform');
+      if (p === 'ig' || p === 'yt') {
+        setPlatformState(p);
+        setActive(p === 'ig' ? 'ig_home' : 'home');
+      }
+    } catch {}
+  }, []);
+
+  function setPlatform(p) {
+    setPlatformState(p);
+    try { localStorage.setItem('dk_platform', p); } catch {}
+    setActive(p === 'ig' ? 'ig_home' : 'home');
+  }
 
   async function refreshChannel() {
     try { const r = await fetch('/api/settings/channel'); const d = await r.json(); setChannel(d.channel); } catch {}
@@ -1791,10 +2570,39 @@ function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  const flat = NAV.flatMap(g => g.items);
-  const currentLabel = flat.find(x => x.key === active)?.label || 'Ana Sayfa';
+  const activeNav = platform === 'ig' ? NAV_IG : NAV_YT;
+  const flat = activeNav.flatMap(g => g.items);
+  const currentLabel = flat.find(x => x.key === active)?.label || (platform==='ig'?'Instagram':'YouTube');
 
   function renderPage() {
+    // Instagram pages
+    if (platform === 'ig') {
+      switch (active) {
+        case 'ig_home': return <IgHomePage setActive={setActive} />;
+        case 'ig_chat': return <IgChatPage />;
+        case 'ig_reels': return <IgReelsPage />;
+        case 'ig_caption': return <IgCaptionPage />;
+        case 'ig_carousel': return <IgCarouselPage />;
+        case 'ig_story': return <IgStoryPage />;
+        case 'ig_bio': return <IgBioPage />;
+        case 'ig_hashtags': return <IgHashtagsPage />;
+        case 'ig_trends': return <IgTrendsPage />;
+        case 'ig_competitor': return <IgCompetitorPage />;
+        case 'ig_clients': return <IgClientsPage />;
+        case 'ig_report': return <IgReportPage />;
+        case 'ig_dm': return <IgDmPage />;
+        // shared with YT
+        case 'calendar': return <CalendarPage />;
+        case 'favorites': return <FavoritesPage favorites={favorites} refreshFavorites={refreshFavorites} />;
+        case 'prompts': return <PromptsPage />;
+        case 'assets': return <AssetsPage />;
+        case 'history': return <HistoryPage />;
+        case 'apikeys': return <ApiKeysPage />;
+        case 'settings': return <SettingsPage channel={channel} refreshChannel={refreshChannel} />;
+        default: return <IgHomePage setActive={setActive} />;
+      }
+    }
+    // YouTube pages
     switch (active) {
       case 'home': return <HomePage setActive={setActive} channel={channel} refreshChannel={refreshChannel} />;
       case 'chat': return <ChatPage channel={channel} />;
@@ -1823,12 +2631,12 @@ function App() {
   return (
     <TooltipProvider delayDuration={200}>
       <div className="relative min-h-screen flex bg-background">
-        <Sidebar active={active} setActive={setActive} channel={channel} />
+        <Sidebar active={active} setActive={setActive} channel={channel} platform={platform} setPlatform={setPlatform} />
         <main className="flex-1 min-w-0 relative">
           <TopBar onCmdK={() => setCmdOpen(true)} section={currentLabel} />
           <div className="px-8 py-6">
             <AnimatePresence mode="wait">
-              <motion.div key={active} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }}>
+              <motion.div key={platform+'-'+active} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }}>
                 {renderPage()}
               </motion.div>
             </AnimatePresence>
@@ -1839,7 +2647,7 @@ function App() {
           <CommandInput placeholder="Araç ara veya git…" />
           <CommandList>
             <CommandEmpty>Sonuç yok</CommandEmpty>
-            {NAV.map(g => (
+            {activeNav.map(g => (
               <CommandGroup key={g.group} heading={g.group}>
                 {g.items.map(it => {
                   const Icon = it.icon;

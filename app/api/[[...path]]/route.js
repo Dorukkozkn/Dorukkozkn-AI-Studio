@@ -78,6 +78,26 @@ export async function GET(req, ctx) {
     return ok({ channel: doc?.channel || null, connectedAt: doc?.connectedAt || null });
   }
 
+  if (path === 'instagram/clients') {
+    const database = await db();
+    if (!database) return ok({ items: [] });
+    const items = await database.collection('ig_clients').find({}).sort({ createdAt: -1 }).toArray();
+    return ok({ items: items.map(({ _id, ...rest }) => rest) });
+  }
+
+  if (path === 'instagram/dashboard/stats') {
+    const database = await db();
+    let clients = 0, activeClients = 0, monthlyRevenue = 0, generations = 0;
+    if (database) {
+      clients = await database.collection('ig_clients').countDocuments({});
+      activeClients = await database.collection('ig_clients').countDocuments({ status: 'active' });
+      const active = await database.collection('ig_clients').find({ status: 'active' }).toArray();
+      monthlyRevenue = active.reduce((s, c) => s + (Number(c.monthlyFee) || 0), 0);
+      generations = await database.collection('history').countDocuments({ kind: { $regex: '^ig_' } });
+    }
+    return ok({ clients, activeClients, monthlyRevenue, generations });
+  }
+
   return err('Bulunamadı', 404);
 }
 
@@ -91,6 +111,11 @@ export async function DELETE(req, ctx) {
   if (!database) return err('DB unavailable', 500);
   const collections = { favorites: 'favorites', prompts: 'prompts', assets: 'assets', calendar: 'calendar' };
   const seg = path.split('/')[0];
+  // Handle nested paths like instagram/clients
+  if (path === 'instagram/clients') {
+    await database.collection('ig_clients').deleteOne({ id });
+    return ok({ ok: true });
+  }
   if (!collections[seg]) return err('Bulunamadı', 404);
   await database.collection(collections[seg]).deleteOne({ id });
   return ok({ ok: true });
@@ -594,6 +619,186 @@ export async function POST(req, ctx) {
         underperformers: underperformers.map(v => ({ id: v.id, title: v.title, views: v.views, thumbnail: v.thumbnail })),
         insights,
       });
+    }
+
+    /* ============================================================
+       ================== INSTAGRAM ENDPOINTS =====================
+       ============================================================ */
+
+    /* ---- IG Reels Idea Generator ---- */
+    if (path === 'instagram/reels/generate') {
+      const { niche, audience = '', count = 10, focus = '' } = body;
+      if (!niche) return err('Niş gerekli', 400);
+      const result = await llmJSON({
+        system: 'Sen Instagram Reels viral üretim uzmanısın. TR pazarına özel viral reel formatlarını bilirsin. SADECE JSON, TÜRKÇE.',
+        user: `Niş: ${niche}\nHedef Kitle: ${audience || 'genel'}\nOdak: ${focus || 'yok'}\n\n${count} adet yüksek viral potansiyelli Reel fikri üret. JSON:\n{\n  "ideas": [\n    {\n      "hook": "ilk 3sn güçlü kanca",\n      "concept": "reel konsepti 1-2 cümle",\n      "script": [{"time":"0:00-0:03","action":"ne olacak","voiceover":"seslendirme/altyazı"}],\n      "text_overlay_sequence": ["saniye başı 3-5 metin"],\n      "trending_audio_suggestion": "önerilen ses türü/tarzı",\n      "caption": "post açıklaması emoji ile",\n      "hashtags": ["#etiket1","#etiket2"],\n      "cta": "eylem çağrısı",\n      "virality_score": 0-100,\n      "estimated_reach": "10K-100K aralığı",\n      "difficulty": "kolay/orta/zor",\n      "why_works": "neden viral olur"\n    }\n  ]\n}`,
+        temperature: 0.9, max_tokens: 6000,
+      });
+      const database = await db();
+      if (database) await database.collection('history').insertOne({ id: uuidv4(), kind: 'ig_reels', niche, result, createdAt: new Date().toISOString() });
+      return ok(result);
+    }
+
+    /* ---- IG Caption + Hashtag Writer ---- */
+    if (path === 'instagram/caption/generate') {
+      const { topic, tone = 'engaging', niche = '', includeHashtags = true } = body;
+      if (!topic) return err('Konu gerekli', 400);
+      const result = await llmJSON({
+        system: 'Sen Instagram caption uzmanısın. Etkileşim artıran, algoritma dostu captionlar yazarsın. SADECE JSON, TÜRKÇE.',
+        user: `Konu: ${topic}\nTon: ${tone}\nNiş: ${niche}\n\nJSON:\n{\n  "captions": [\n    {\n      "version_name": "Kısa & Etkili",\n      "text": "hook başlangıçlı caption, emoji ile, satır sonları anlamlı",\n      "cta": "eylem çağrısı",\n      "estimated_engagement": "yüksek/orta/düşük"\n    },\n    { "version_name":"Uzun & Storytelling","text":"","cta":"","estimated_engagement":"" },\n    { "version_name":"Soru & Etkileşim","text":"","cta":"","estimated_engagement":"" }\n  ],\n  "hashtags": {\n    "small": ["#1K-10K etiketler"],\n    "medium": ["#10K-100K etiketler"],\n    "large": ["#100K-1M etiketler"],\n    "niche": ["#nişe özel etiketler"]\n  },\n  "best_time_to_post": "gün + saat",\n  "engagement_tips": ["ipucu 1","ipucu 2","ipucu 3"]\n}`,
+        temperature: 0.8,
+      });
+      const database = await db();
+      if (database) await database.collection('history').insertOne({ id: uuidv4(), kind: 'ig_caption', topic, result, createdAt: new Date().toISOString() });
+      return ok(result);
+    }
+
+    /* ---- IG Carousel Generator ---- */
+    if (path === 'instagram/carousel/generate') {
+      const { topic, slides = 8, niche = '' } = body;
+      if (!topic) return err('Konu gerekli', 400);
+      const result = await llmJSON({
+        system: 'Sen Instagram carousel post uzmanısın. Kaydırma oranını maksimize eden slaytlar tasarlarsın. SADECE JSON, TÜRKÇE.',
+        user: `Konu: ${topic}\nNiş: ${niche}\nSlayt sayısı: ${slides}\n\nJSON:\n{\n  "title": "carousel başlığı",\n  "cover_slide": { "headline":"büyük başlık","subhead":"alt başlık","visual_direction":"görsel yönü" },\n  "slides": [\n    { "index":1, "type":"content", "headline":"", "body":"kısa metin", "visual_direction":"görsel/ikon önerisi" }\n  ],\n  "cta_slide": { "headline":"son slayt CTA","body":"","visual_direction":"" },\n  "caption": "post açıklaması",\n  "hashtags": ["#etiket"],\n  "swipe_hook": "kaydırma oranını artıran ilk slayt tekniği",\n  "estimated_saves": "yüksek/orta/düşük",\n  "why_shareable": "neden kaydedilir"\n}\n\nslides.length = ${slides}. Her slayt önceki üzerine inşa etmeli, cliffhanger içermeli.`,
+        temperature: 0.85, max_tokens: 6000,
+      });
+      const database = await db();
+      if (database) await database.collection('history').insertOne({ id: uuidv4(), kind: 'ig_carousel', topic, result, createdAt: new Date().toISOString() });
+      return ok(result);
+    }
+
+    /* ---- IG Story Ideas ---- */
+    if (path === 'instagram/story/generate') {
+      const { niche, goal = 'engagement', count = 10 } = body;
+      if (!niche) return err('Niş gerekli', 400);
+      const result = await llmJSON({
+        system: 'Sen Instagram Story stratejistisin. Sticker, poll, quiz gibi native özellikleri stratejik kullanırsın. SADECE JSON, TÜRKÇE.',
+        user: `Niş: ${niche}\nAmaç: ${goal}\nSayı: ${count}\n\nJSON:\n{\n  "stories": [\n    {\n      "type": "poll/quiz/question/countdown/link/vlog/behind-scenes",\n      "concept": "story konsepti",\n      "text": "story üstünde görünecek metin",\n      "sticker_use": "hangi sticker + nasıl kullanılır",\n      "cta": "swipe up / tap here / reply",\n      "why_works": "neden etkileşim çeker"\n    }\n  ],\n  "sequence_tip": "bu ${count} storyi sıralı yayınlama önerisi"\n}`,
+        temperature: 0.85,
+      });
+      const database = await db();
+      if (database) await database.collection('history').insertOne({ id: uuidv4(), kind: 'ig_story', niche, result, createdAt: new Date().toISOString() });
+      return ok(result);
+    }
+
+    /* ---- IG Bio Optimizer ---- */
+    if (path === 'instagram/bio/optimize') {
+      const { currentBio = '', niche, goal = 'more followers', usp = '' } = body;
+      if (!niche) return err('Niş gerekli', 400);
+      const result = await llmJSON({
+        system: 'Sen Instagram bio optimizasyon uzmanısın. 150 karakter içinde converting bio yazarsın. SADECE JSON, TÜRKÇE.',
+        user: `Mevcut bio: ${currentBio || 'yok'}\nNiş: ${niche}\nAmaç: ${goal}\nUSP: ${usp}\n\nJSON:\n{\n  "current_analysis": "mevcut bio\'nun eksiklikleri (varsa)",\n  "suggestions": [\n    { "version_name":"Kısa & Vurucu","bio":"max 150 karakter","emojis_used":"kullanılan emojiler","why":"neden çalışır" },\n    { "version_name":"Otorite","bio":"","emojis_used":"","why":"" },\n    { "version_name":"CTA Odaklı","bio":"","emojis_used":"","why":"" },\n    { "version_name":"Storytelling","bio":"","emojis_used":"","why":"" }\n  ],\n  "highlights_recommendation": ["önerilen 5 highlight adı"],\n  "link_in_bio_suggestion": "link stratejisi",\n  "profile_pic_tip": "profil fotoğrafı önerisi"\n}`,
+        temperature: 0.7,
+      });
+      return ok(result);
+    }
+
+    /* ---- IG Hashtag Research ---- */
+    if (path === 'instagram/hashtags/research') {
+      const { topic, niche = '', region = 'TR' } = body;
+      if (!topic) return err('Konu gerekli', 400);
+      const result = await llmJSON({
+        system: 'Sen Instagram hashtag araştırma uzmanısın. Boyut/rekabet dengeli hashtag setleri hazırlarsın. SADECE JSON, TÜRKÇE. Etiketleri Türkçe/İngilizce karışık ver.',
+        user: `Konu: ${topic}\nNiş: ${niche}\nBölge: ${region}\n\nJSON:\n{\n  "recommended_set_30": ["#tam 30 hashtag - küçük/orta/büyük dengeli"],\n  "small_tags": [{"tag":"#etiket","volume":"~5K posts","competition":"düşük"}],\n  "medium_tags": [{"tag":"","volume":"~50K","competition":"orta"}],\n  "large_tags": [{"tag":"","volume":"~500K+","competition":"yüksek"}],\n  "niche_specific": [{"tag":"","volume":"","reason":"neden bu niş için ideal"}],\n  "avoid_these": ["#kullanma_shadowban_riski"],\n  "strategy_tip": "hashtag stratejisi 2-3 cümle"\n}`,
+        temperature: 0.5, max_tokens: 4000,
+      });
+      return ok(result);
+    }
+
+    /* ---- IG Competitor Analysis (manual input) ---- */
+    if (path === 'instagram/competitor/analyze') {
+      const { competitorHandle, niche, observations = '', followerCount = '', engagementRate = '' } = body;
+      if (!competitorHandle) return err('Rakip handle gerekli', 400);
+      const result = await llmJSON({
+        system: 'Sen Instagram rakip analiz uzmanısın. SADECE JSON, TÜRKÇE.',
+        user: `Rakip: @${competitorHandle}\nNiş: ${niche}\nTakipçi: ${followerCount}\nEtkileşim: ${engagementRate}\nGözlem: ${observations}\n\nJSON:\n{\n  "positioning_analysis": "rakibin nasıl konumlandığı 2-3 cümle",\n  "content_strategy": "içerik stratejisi analizi",\n  "strengths": ["güçlü yön 1","2","3","4"],\n  "weaknesses": ["zayıflık 1","2","3"],\n  "content_formulas": ["kullandığı 3-5 format"],\n  "gaps_to_exploit": ["yakalanabilecek 4 açık"],\n  "steal_worthy_ideas": ["adapt edilebilir 5 fikir"],\n  "differentiation_playbook": ["farklılaşma için 5 aksiyon"],\n  "outperform_score": 0-100,\n  "outperform_timeline_months": number\n}`,
+        temperature: 0.7,
+      });
+      return ok(result);
+    }
+
+    /* ---- IG Trends Explorer ---- */
+    if (path === 'instagram/trends/explore') {
+      const { niche = 'genel' } = body;
+      const result = await llmJSON({
+        system: 'Sen Instagram trend takip uzmanısın. Reels/audio/hashtag/format trendlerini bilirsin. SADECE JSON, TÜRKÇE.',
+        user: `Niş: ${niche}\nBölge: Türkiye\n\nJSON:\n{\n  "trending_formats": [{"format":"","description":"","virality":0-100}],\n  "trending_audio_styles": [{"style":"","best_for":"","example":""}],\n  "hot_hashtags": [{"tag":"#","growth":"örn +180%"}],\n  "content_angles_rising": [{"angle":"","niches_working":["niş1"],"score":0-100}],\n  "declining_formats": ["kaçınılacak eski formatlar"],\n  "seasonal_opportunities": [{"topic":"","peak_period":"örn Kasım-Aralık"}]\n}`,
+        temperature: 0.7,
+      });
+      return ok(result);
+    }
+
+    /* ---- IG DM Outreach Templates ---- */
+    if (path === 'instagram/dm/generate') {
+      const { targetType = 'brand', myService = 'sosyal medya yönetimi', tone = 'professional', count = 5 } = body;
+      const result = await llmJSON({
+        system: 'Sen ajans için Instagram DM outreach uzmanısın. Spam gibi görünmeyen, kişiselleştirilebilir template üretirsin. SADECE JSON, TÜRKÇE.',
+        user: `Hedef tip: ${targetType} (brand/creator/local business/e-commerce)\nHizmetim: ${myService}\nTon: ${tone}\nSayı: ${count}\n\nJSON:\n{\n  "templates": [\n    {\n      "name": "template ismi",\n      "subject_line": "ilk mesaj öneri (kısa)",\n      "opening": "kişiselleştirmeli açılış (örn: {isim}, {onlar_yakın_zamanda_yaptı_şey})",\n      "body": "değer önerme + sosyal kanıt",\n      "cta": "kolay cevaplanacak soru",\n      "follow_up_1": "3 gün sonra takip mesajı",\n      "follow_up_2": "1 hafta sonra takip mesajı",\n      "response_rate_estimate": "yüksek/orta/düşük",\n      "personalization_tips": ["ipucu 1","2"]\n    }\n  ]\n}`,
+        temperature: 0.75,
+      });
+      return ok(result);
+    }
+
+    /* ---- IG Client Report Generator ---- */
+    if (path === 'instagram/report/generate') {
+      const { clientName, month, metrics = {}, highlights = '', challenges = '' } = body;
+      if (!clientName) return err('Müşteri adı gerekli', 400);
+      const result = await llmJSON({
+        system: 'Sen ajans müşteri raporu yazarısın. Profesyonel, veri odaklı, aksiyon önerili raporlar üretirsin. SADECE JSON, TÜRKÇE.',
+        user: `Müşteri: ${clientName}\nDönem: ${month}\nMetrikler: ${JSON.stringify(metrics)}\nÖne çıkanlar: ${highlights}\nZorluklar: ${challenges}\n\nJSON:\n{\n  "executive_summary": "3-4 cümle yönetici özeti",\n  "key_wins": ["kazanım 1","2","3","4"],\n  "kpi_analysis": {\n    "reach": {"value":"","change":"örn +34%","insight":"1 cümle"},\n    "engagement": {"value":"","change":"","insight":""},\n    "followers_gained": {"value":"","change":"","insight":""},\n    "content_performance": {"top_post":"","insight":""}\n  },\n  "what_worked": ["çalışan strateji 1","2","3"],\n  "what_didnt_work": ["çalışmayan 1","2"],\n  "next_month_strategy": {\n    "focus_areas": ["odak 1","2","3"],\n    "content_pillars": ["pilar 1","2","3"],\n    "goals": ["hedef 1","2"],\n    "budget_recommendation": "reklam bütçe önerisi (TL)"\n  },\n  "closing_message": "müşteriye kişisel kapanış mesajı"\n}`,
+        temperature: 0.6, max_tokens: 5000,
+      });
+      const database = await db();
+      if (database) await database.collection('history').insertOne({ id: uuidv4(), kind: 'ig_report', clientName, month, result, createdAt: new Date().toISOString() });
+      return ok(result);
+    }
+
+    /* ---- IG-mode Chat ---- */
+    if (path === 'instagram/chat') {
+      const { session_id, message, context = {} } = body;
+      if (!message) return err('Mesaj gerekli', 400);
+      const sid = session_id || uuidv4();
+      const database = await db();
+      let history = [];
+      if (database) {
+        const doc = await database.collection('chat_sessions').findOne({ id: sid });
+        history = doc?.messages || [];
+      }
+      const system = `Sen @Dorukkozkn AI'nın Instagram Ajans modu. Instagram büyüme, reels, reklam, ajans yönetimi, müşteri edinme ve raporlama konularında uzman. Reels algoritması, engagement hack'leri, hashtag stratejileri, growth playbook'ları biliyorsun. Kısa, öngörülü ve uygulanabilir cevap ver. TÜRKÇE.\n\nCONTEXT: ${JSON.stringify(context)}`;
+      history.push({ role: 'user', content: message });
+      const reply = await llmChat({ system, messages: history, model: 'gpt-4o', temperature: 0.7 });
+      history.push({ role: 'assistant', content: reply });
+      if (database) {
+        await database.collection('chat_sessions').updateOne({ id: sid }, { $set: { id: sid, messages: history, platform: 'instagram', updatedAt: new Date().toISOString() } }, { upsert: true });
+      }
+      return ok({ session_id: sid, reply, messages: history });
+    }
+
+    /* ---- IG Clients CRUD (POST create/update) ---- */
+    if (path === 'instagram/clients') {
+      const { id, name, handle, niche, monthlyFee, startDate, deliverables, notes, status = 'active' } = body;
+      if (!name) return err('İsim gerekli', 400);
+      const database = await db();
+      if (!database) return err('DB unavailable', 500);
+      const clientId = id || uuidv4();
+      const now = new Date().toISOString();
+      const setFields = {
+        name, handle: handle || '', niche: niche || '',
+        monthlyFee: Number(monthlyFee || 0),
+        startDate: startDate || now,
+        deliverables: deliverables || { reels: 0, posts: 0, stories: 0, carousels: 0 },
+        notes: notes || '',
+        status,
+        updatedAt: now,
+      };
+      await database.collection('ig_clients').updateOne(
+        { id: clientId },
+        { $set: setFields, $setOnInsert: { id: clientId, createdAt: now } },
+        { upsert: true }
+      );
+      const saved = await database.collection('ig_clients').findOne({ id: clientId });
+      const { _id, ...rest } = saved || {};
+      return ok(rest);
     }
 
     return err('Rota bulunamadı: ' + path, 404);

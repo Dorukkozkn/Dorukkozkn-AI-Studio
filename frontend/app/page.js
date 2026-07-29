@@ -435,14 +435,39 @@ function StrategistPage({ connectedChannel, favorites, refreshFavorites }) {
   async function generate() {
     if (!channelInput.trim()) return toast.error('Kanal gir');
     setLoading(true); setResult(null);
-    const phases = ['Kanal çözülüyor…', 'Son 30 video analiz ediliyor…', 'GPT-4o desenleri buluyor…', 'Fikirler puanlanıyor…'];
+    const phases = ['Kanal çözülüyor…', 'Son 30 video analiz ediliyor…', 'AI fikirleri üretiyor…', 'Fikirler puanlanıyor…'];
     let p = 0;
     setPhase(phases[0]);
     const timer = setInterval(() => { p = Math.min(p+1, phases.length-1); setPhase(phases[p]); }, 8000);
     try {
-      const d = await api('strategist/generate', { channelInput, count: Number(count), focus });
-      setResult(d);
-      toast.success(`${d.result?.ideas?.length || 0} fikir üretildi`);
+      // Start async job (avoids gateway timeout on long LLM calls)
+      const startRes = await fetch('/api/strategist/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ channelInput, count: Number(count), focus }),
+      });
+      const startData = await startRes.json();
+      if (!startRes.ok) throw new Error(startData.error || 'Başlatılamadı');
+      const jobId = startData.jobId;
+      if (!jobId) {
+        // Sync fallback path
+        setResult(startData);
+        toast.success(`${startData.result?.ideas?.length || 0} fikir üretildi`);
+        return;
+      }
+      // Poll every 3s, max ~6 minutes
+      let final = null;
+      for (let i = 0; i < 120; i++) {
+        await new Promise(r => setTimeout(r, 3000));
+        const sRes = await fetch(`/api/strategist/status/${jobId}`);
+        const sData = await sRes.json();
+        if (sData?.progress) setPhase(sData.progress);
+        if (sData?.status === 'done') { final = sData.result; break; }
+        if (sData?.status === 'error') throw new Error(sData.error || 'Hata');
+      }
+      if (!final) throw new Error('Zaman aşımı');
+      setResult(final);
+      toast.success(`${final.result?.ideas?.length || 0} fikir üretildi`);
     } catch (e) { toast.error(e.message); }
     finally { clearInterval(timer); setLoading(false); setPhase(''); }
   }

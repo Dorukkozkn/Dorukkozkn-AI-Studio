@@ -116,6 +116,60 @@ TREND ADAPTASYON KURALI:
 
 Bu kurallara UYMAYAN hiçbir çıktı üretme.`;
 
+/* ================= STRATEGIST BACKGROUND JOB ================= */
+async function runStrategistJob({ jobId, channelInput, count, focus, database }) {
+  const setProgress = async (progress, extra = {}) => {
+    if (database) {
+      await database.collection('strategist_jobs').updateOne(
+        { id: jobId },
+        { $set: { progress, ...extra, updatedAt: new Date().toISOString() } }
+      );
+    }
+  };
+
+  await setProgress('Kanal çözümleniyor…');
+  const channel = await resolveChannel(channelInput);
+  await setProgress('Son videolar çekiliyor…');
+  const videos = await fetchRecentVideos(channel, 30);
+  const avgViews = videos.length ? Math.round(videos.reduce((s, v) => s + v.views, 0) / videos.length) : 0;
+  const topVideos = [...videos].sort((a, b) => b.views - a.views).slice(0, 10);
+  const worstVideos = [...videos].sort((a, b) => a.views - b.views).slice(0, 5);
+  const avgDurationSec = videos.length ? Math.round(videos.reduce((s, v) => s + parseISO8601Duration(v.duration), 0) / videos.length) : 0;
+  const channelSummary = {
+    title: channel.snippet.title,
+    subscribers: Number(channel.statistics.subscriberCount || 0),
+    totalViews: Number(channel.statistics.viewCount || 0),
+    videoCount: Number(channel.statistics.videoCount || 0),
+    description: (channel.snippet.description || '').slice(0, 400),
+    topics: (channel.topicDetails?.topicCategories || []).map(t => t.split('/').pop().replace(/_/g, ' ')),
+    country: channel.snippet.country,
+    avgViewsPerVideo: avgViews,
+    avgDurationSeconds: avgDurationSec,
+    topPerformingTitles: topVideos.map(v => ({ title: v.title, views: v.views, tags: v.tags.slice(0, 8) })),
+    underperformingTitles: worstVideos.map(v => ({ title: v.title, views: v.views })),
+  };
+  const system = `Sen dünyanın en iyi YouTube büyüme stratejisti ve viral içerik mimarısın. Bir kanalı derinlemesine analiz eder, en iyi içeriklerini neyin viral yaptığını çözer, ve kanalın niş'ine + izleyicisine uygun TAZE ve YÜKSEK VIRAL POTANSIYELLI video fikirleri üretirsin. SADECE geçerli JSON döndür. Prose, markdown, code fences YOK. TÜM METİNLER TÜRKÇE olacak.`;
+  const user = `KANAL VERİSİ:\n${JSON.stringify(channelSummary, null, 2)}\n\nKULLANICI ODAK (opsiyonel): ${focus || 'yok'}\n\nGÖREV:\nBU kanal için tam olarak ${count} adet benzersiz, tekrarsız, yüksek potansiyelli video fikri üret. En iyi başlıklardaki desenleri (kanca, duygusal tetikleyici, merak boşluğu, sayı, kontrast) çöz. Her fikir kanala doğal hissetmeli ama daha yüksek görüntülenme bölgesine itmeli.\n\nHer fikir için gerçekçi tahmin skorları (0-100 arası tam sayı, görüntülenme/abone/gelir tam sayı). Kanalın gerçek ortalama görüntülenmesi (${avgViews}) ve abone sayısı (${channelSummary.subscribers}) baz alınmalı. Absürt sayılar üretme.\n\nBu ŞEMA ile JSON dön:\n{\n  "analysis": {\n    "channel_dna": "1-2 cümlede bu kanalı ne çalıştırıyor",\n    "winning_patterns": ["desen 1","desen 2","desen 3"],\n    "gaps_and_opportunities": ["fırsat 1","fırsat 2"],\n    "best_upload_window": "örn. Sal-Per 19:00-21:00 TR"\n  },\n  "ideas": [\n    {\n      "title": "70 karakter altı tıklanabilir Türkçe başlık",\n      "thumbnail_concept": "görsel: özne, ifade, metin, renkler",\n      "hook": "ilk 8 saniyelik sözlü kanca",\n      "script_outline": ["beat 1","beat 2","beat 3","beat 4","beat 5"],\n      "scene_list": ["sahne 1","sahne 2","sahne 3"],\n      "ai_prompt": "AI video modelinin b-roll üretmesi için verilecek prompt",\n      "seo": { "description":"2-3 satırlık YouTube açıklaması","tags":["etiket1"],"hashtags":["#bir"],"keywords":["kw1"] },\n      "best_upload_time": "gün + saat aralığı",\n      "expected_audience": "örn. 18-34, TR, teknoloji meraklıları",\n      "scores": { "virality":0-100,"competition":0-100,"rpm":0-100,"growth":0-100,"difficulty":0-100,"overall":0-100 },\n      "estimates": { "views_30d":0,"subscribers_30d":0,"revenue_usd_30d":0 }\n    }\n  ]\n}\n\nKURALLAR:\n- ideas.length TAM OLARAK ${count}\n- ideas dizisi scores.overall'a göre AZALAN sıralı\n- Aynı başlık tekrarlanmasın\n- Başlıklar en üst seviye YouTube başlıkları gibi: sayılar, duygusal ödül, merak boşluğu\n- Tüm metin TÜRKÇE`;
+  await setProgress('AI stratejist fikirleri üretiyor…');
+  const result = await llmJSON({ system, user, temperature: 0.85, max_tokens: 8000 });
+  const record = {
+    id: uuidv4(), kind: 'strategist',
+    channelId: channel.id, channelTitle: channel.snippet.title,
+    channelThumbnail: channel.snippet.thumbnails?.default?.url,
+    count, focus, createdAt: new Date().toISOString(),
+    result, channelSummary,
+  };
+  if (database) {
+    await database.collection('history').insertOne(record);
+    await database.collection('strategist_jobs').updateOne(
+      { id: jobId },
+      { $set: { status: 'done', progress: 'Tamamlandı', result: record, finishedAt: new Date().toISOString() } }
+    );
+  }
+  return record;
+}
+
+
 async function getPath({ params }) {
   const p = await params;
   return (p?.path || []).join('/');
@@ -182,6 +236,17 @@ export async function GET(req, ctx) {
     return ok({ channel: doc?.channel || null, connectedAt: doc?.connectedAt || null });
   }
 
+  /* ---- STRATEGIST job status polling ---- */
+  if (path.startsWith('strategist/status/')) {
+    const jobId = path.replace('strategist/status/', '');
+    const database = await db();
+    if (!database) return err('DB unavailable', 500);
+    const job = await database.collection('strategist_jobs').findOne({ id: jobId });
+    if (!job) return err('Job bulunamadı', 404);
+    const { _id, ...rest } = job;
+    return ok(rest);
+  }
+
   if (path === 'instagram/clients') {
     const database = await db();
     if (!database) return ok({ items: [] });
@@ -240,42 +305,37 @@ export async function POST(req, ctx) {
       return ok({ channel: shapeChannel(channel), videos });
     }
 
-    /* ---- STRATEGIST (flagship) ---- */
+    /* ---- STRATEGIST (flagship) — job-based to avoid gateway timeout ---- */
     if (path === 'strategist/generate') {
-      const { channelInput, count = 25, focus = '' } = body;
+      const { channelInput, count = 25, focus = '', wait = false } = body;
       if (!channelInput) return err('Kanal gerekli', 400);
-      const channel = await resolveChannel(channelInput);
-      const videos = await fetchRecentVideos(channel, 30);
-      const avgViews = videos.length ? Math.round(videos.reduce((s,v)=>s+v.views,0)/videos.length) : 0;
-      const topVideos = [...videos].sort((a,b)=>b.views-a.views).slice(0,10);
-      const worstVideos = [...videos].sort((a,b)=>a.views-b.views).slice(0,5);
-      const avgDurationSec = videos.length ? Math.round(videos.reduce((s,v)=>s+parseISO8601Duration(v.duration),0)/videos.length) : 0;
-      const channelSummary = {
-        title: channel.snippet.title,
-        subscribers: Number(channel.statistics.subscriberCount || 0),
-        totalViews: Number(channel.statistics.viewCount || 0),
-        videoCount: Number(channel.statistics.videoCount || 0),
-        description: (channel.snippet.description || '').slice(0, 400),
-        topics: (channel.topicDetails?.topicCategories || []).map(t => t.split('/').pop().replace(/_/g,' ')),
-        country: channel.snippet.country,
-        avgViewsPerVideo: avgViews,
-        avgDurationSeconds: avgDurationSec,
-        topPerformingTitles: topVideos.map(v => ({ title: v.title, views: v.views, tags: v.tags.slice(0,8) })),
-        underperformingTitles: worstVideos.map(v => ({ title: v.title, views: v.views })),
-      };
-      const system = `Sen dünyanın en iyi YouTube büyüme stratejisti ve viral içerik mimarısın. Bir kanalı derinlemesine analiz eder, en iyi içeriklerini neyin viral yaptığını çözer, ve kanalın niş'ine + izleyicisine uygun TAZE ve YÜKSEK VIRAL POTANSIYELLI video fikirleri üretirsin. SADECE geçerli JSON döndür. Prose, markdown, code fences YOK. TÜM METİNLER TÜRKÇE olacak.`;
-      const user = `KANAL VERİSİ:\n${JSON.stringify(channelSummary, null, 2)}\n\nKULLANICI ODAK (opsiyonel): ${focus || 'yok'}\n\nGÖREV:\nBU kanal için tam olarak ${count} adet benzersiz, tekrarsız, yüksek potansiyelli video fikri üret. En iyi başlıklardaki desenleri (kanca, duygusal tetikleyici, merak boşluğu, sayı, kontrast) çöz. Her fikir kanala doğal hissetmeli ama daha yüksek görüntülenme bölgesine itmeli.\n\nHer fikir için gerçekçi tahmin skorları (0-100 arası tam sayı, görüntülenme/abone/gelir tam sayı). Kanalın gerçek ortalama görüntülenmesi (${avgViews}) ve abone sayısı (${channelSummary.subscribers}) baz alınmalı. Absürt sayılar üretme.\n\nBu ŞEMA ile JSON dön:\n{\n  "analysis": {\n    "channel_dna": "1-2 cümlede bu kanalı ne çalıştırıyor",\n    "winning_patterns": ["desen 1","desen 2","desen 3"],\n    "gaps_and_opportunities": ["fırsat 1","fırsat 2"],\n    "best_upload_window": "örn. Sal-Per 19:00-21:00 TR"\n  },\n  "ideas": [\n    {\n      "title": "70 karakter altı tıklanabilir Türkçe başlık",\n      "thumbnail_concept": "görsel: özne, ifade, metin, renkler",\n      "hook": "ilk 8 saniyelik sözlü kanca",\n      "script_outline": ["beat 1","beat 2","beat 3","beat 4","beat 5"],\n      "scene_list": ["sahne 1","sahne 2","sahne 3"],\n      "ai_prompt": "AI video modelinin b-roll üretmesi için verilecek prompt",\n      "seo": { "description":"2-3 satırlık YouTube açıklaması","tags":["etiket1"],"hashtags":["#bir"],"keywords":["kw1"] },\n      "best_upload_time": "gün + saat aralığı",\n      "expected_audience": "örn. 18-34, TR, teknoloji meraklıları",\n      "scores": { "virality":0-100,"competition":0-100,"rpm":0-100,"growth":0-100,"difficulty":0-100,"overall":0-100 },\n      "estimates": { "views_30d":0,"subscribers_30d":0,"revenue_usd_30d":0 }\n    }\n  ]\n}\n\nKURALLAR:\n- ideas.length TAM OLARAK ${count}\n- ideas dizisi scores.overall'a göre AZALAN sıralı\n- Aynı başlık tekrarlanmasın\n- Başlıklar en üst seviye YouTube başlıkları gibi: sayılar, duygusal ödül, merak boşluğu\n- Tüm metin TÜRKÇE`;
-      const result = await llmJSON({ system, user, temperature: 0.85, max_tokens: 8000 });
-      const record = {
-        id: uuidv4(), kind: 'strategist',
-        channelId: channel.id, channelTitle: channel.snippet.title,
-        channelThumbnail: channel.snippet.thumbnails?.default?.url,
-        count, focus, createdAt: new Date().toISOString(),
-        result, channelSummary,
-      };
+
       const database = await db();
-      if (database) await database.collection('history').insertOne(record);
-      return ok(record);
+      const jobId = uuidv4();
+      const startedAt = new Date().toISOString();
+
+      // If wait=true (backwards compat / testing), run synchronously
+      if (wait) {
+        const record = await runStrategistJob({ jobId, channelInput, count, focus, database });
+        return ok(record);
+      }
+
+      // Async mode: return jobId immediately, run in background
+      if (database) {
+        await database.collection('strategist_jobs').insertOne({
+          id: jobId, status: 'pending', channelInput, count, focus, startedAt, progress: 'Kanal çözümleniyor…',
+        });
+      }
+      // Fire and forget (Node runtime keeps it alive within the request handler process)
+      runStrategistJob({ jobId, channelInput, count, focus, database }).catch(async (e) => {
+        if (database) {
+          await database.collection('strategist_jobs').updateOne(
+            { id: jobId },
+            { $set: { status: 'error', error: String(e?.message || e), finishedAt: new Date().toISOString() } }
+          );
+        }
+      });
+      return ok({ jobId, status: 'pending' }, { status: 202 });
     }
 
     /* ---- SEO ---- */

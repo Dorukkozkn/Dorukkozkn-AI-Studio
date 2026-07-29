@@ -1,358 +1,279 @@
 #!/usr/bin/env python3
 """
-Comprehensive backend API testing for CreatorOS (Next.js 15 + MongoDB)
-Tests all endpoints through the FastAPI proxy -> Next.js flow
-Base URL: https://ai-studio-392.preview.emergentagent.com
+Backend API Testing Script for CreatorOS AI Studio
+Tests FIX 1, FIX 2, FIX 3 and regression smoke tests
 """
-
 import requests
-import json
 import time
-from datetime import datetime
+import json
+import sys
 
-# Base URL from environment
 BASE_URL = "https://ai-studio-392.preview.emergentagent.com"
-API_BASE = f"{BASE_URL}/api"
 
-# Test results tracking
-test_results = {
-    "passed": [],
-    "failed": [],
-    "skipped": []
-}
+class Colors:
+    GREEN = '\033[92m'
+    RED = '\033[91m'
+    YELLOW = '\033[93m'
+    BLUE = '\033[94m'
+    END = '\033[0m'
 
 def log_test(name, status, details=""):
-    """Log test result"""
-    timestamp = datetime.now().strftime("%H:%M:%S")
-    result = {
-        "name": name,
-        "status": status,
-        "details": details,
-        "timestamp": timestamp
-    }
+    """Log test result with color"""
+    color = Colors.GREEN if status == "PASS" else Colors.RED if status == "FAIL" else Colors.YELLOW
+    print(f"{color}[{status}]{Colors.END} {name}")
+    if details:
+        print(f"      {details}")
+
+def test_fix1_api_root():
+    """FIX 1: Test GET /api and GET /api/ redirect loop fix"""
+    print(f"\n{Colors.BLUE}=== FIX 1: GET /api and /api/ redirect loop ==={Colors.END}")
     
-    if status == "PASS":
-        test_results["passed"].append(result)
-        print(f"✅ [{timestamp}] {name}")
-        if details:
-            print(f"   → {details}")
-    elif status == "FAIL":
-        test_results["failed"].append(result)
-        print(f"❌ [{timestamp}] {name}")
-        print(f"   → {details}")
-    else:
-        test_results["skipped"].append(result)
-        print(f"⏭️  [{timestamp}] {name} - {details}")
-
-def test_get_endpoint(path, expected_status=200, expected_keys=None):
-    """Test a GET endpoint"""
+    # Test GET /api
     try:
-        url = f"{API_BASE}/{path}"
-        response = requests.get(url, timeout=30)
-        
-        if response.status_code != expected_status:
-            log_test(f"GET /{path}", "FAIL", 
-                    f"Expected {expected_status}, got {response.status_code}. Response: {response.text[:200]}")
-            return None
-        
-        data = response.json()
-        
-        if expected_keys:
-            missing_keys = [k for k in expected_keys if k not in data]
-            if missing_keys:
-                log_test(f"GET /{path}", "FAIL", 
-                        f"Missing keys: {missing_keys}. Response: {json.dumps(data)[:200]}")
-                return None
-        
-        log_test(f"GET /{path}", "PASS", 
-                f"Status: {response.status_code}, Keys: {list(data.keys())[:5]}")
-        return data
+        resp = requests.get(f"{BASE_URL}/api", timeout=10, allow_redirects=False)
+        if resp.status_code == 200:
+            data = resp.json()
+            if data.get('status') == 'ok' and data.get('app') == '@Dorukkozkn':
+                log_test("GET /api", "PASS", f"Status: {resp.status_code}, Response: {json.dumps(data)}")
+            else:
+                log_test("GET /api", "FAIL", f"Status: {resp.status_code}, Expected status:ok and app:@Dorukkozkn, Got: {data}")
+        else:
+            log_test("GET /api", "FAIL", f"Status: {resp.status_code}, Expected: 200")
     except Exception as e:
-        log_test(f"GET /{path}", "FAIL", f"Exception: {str(e)}")
-        return None
-
-def test_post_endpoint(path, body, expected_status=200, expected_keys=None, timeout=120):
-    """Test a POST endpoint"""
+        log_test("GET /api", "FAIL", f"Error: {str(e)}")
+    
+    # Test GET /api/
     try:
-        url = f"{API_BASE}/{path}"
-        response = requests.post(url, json=body, timeout=timeout)
-        
-        if response.status_code != expected_status:
-            log_test(f"POST /{path}", "FAIL", 
-                    f"Expected {expected_status}, got {response.status_code}. Response: {response.text[:300]}")
-            return None
-        
-        data = response.json()
-        
-        if expected_keys:
-            missing_keys = [k for k in expected_keys if k not in data]
-            if missing_keys:
-                log_test(f"POST /{path}", "FAIL", 
-                        f"Missing keys: {missing_keys}. Response: {json.dumps(data)[:200]}")
-                return None
-        
-        log_test(f"POST /{path}", "PASS", 
-                f"Status: {response.status_code}, Keys: {list(data.keys())[:5]}")
-        return data
-    except requests.exceptions.Timeout:
-        log_test(f"POST /{path}", "FAIL", f"Request timeout after {timeout}s")
-        return None
+        resp = requests.get(f"{BASE_URL}/api/", timeout=10, allow_redirects=False)
+        if resp.status_code == 200:
+            data = resp.json()
+            if data.get('status') == 'ok' and data.get('app') == '@Dorukkozkn':
+                log_test("GET /api/", "PASS", f"Status: {resp.status_code}, Response: {json.dumps(data)}")
+            else:
+                log_test("GET /api/", "FAIL", f"Status: {resp.status_code}, Expected status:ok and app:@Dorukkozkn, Got: {data}")
+        else:
+            log_test("GET /api/", "FAIL", f"Status: {resp.status_code}, Expected: 200")
     except Exception as e:
-        log_test(f"POST /{path}", "FAIL", f"Exception: {str(e)}")
-        return None
+        log_test("GET /api/", "FAIL", f"Error: {str(e)}")
 
-def print_section(title):
-    """Print section header"""
-    print(f"\n{'='*80}")
-    print(f"  {title}")
-    print(f"{'='*80}\n")
+def test_fix2_strategist_job():
+    """FIX 2: Test Strategist job-based pattern to avoid gateway timeout"""
+    print(f"\n{Colors.BLUE}=== FIX 2: Strategist gateway timeout (job pattern) ==={Colors.END}")
+    
+    # Test POST /api/strategist/generate
+    try:
+        payload = {"channelInput": "@MrBeast", "count": 3}
+        resp = requests.post(f"{BASE_URL}/api/strategist/generate", json=payload, timeout=10)
+        
+        if resp.status_code == 202:
+            data = resp.json()
+            if 'jobId' in data and data.get('status') == 'pending':
+                job_id = data['jobId']
+                log_test("POST /api/strategist/generate", "PASS", f"Status: 202, JobId: {job_id}, Status: pending")
+                
+                # Poll for job completion
+                max_wait = 180  # 3 minutes
+                poll_interval = 3  # 3 seconds
+                elapsed = 0
+                job_done = False
+                
+                print(f"      Polling job status (max {max_wait}s)...")
+                while elapsed < max_wait:
+                    time.sleep(poll_interval)
+                    elapsed += poll_interval
+                    
+                    try:
+                        status_resp = requests.get(f"{BASE_URL}/api/strategist/status/{job_id}", timeout=10)
+                        if status_resp.status_code == 200:
+                            status_data = status_resp.json()
+                            current_status = status_data.get('status')
+                            progress = status_data.get('progress', '')
+                            
+                            print(f"      [{elapsed}s] Status: {current_status}, Progress: {progress}")
+                            
+                            if current_status == 'done':
+                                result = status_data.get('result', {})
+                                ideas = result.get('result', {}).get('ideas', [])
+                                if len(ideas) == 3:
+                                    log_test("GET /api/strategist/status/{jobId}", "PASS", f"Job completed, Ideas count: {len(ideas)}")
+                                    job_done = True
+                                    break
+                                else:
+                                    log_test("GET /api/strategist/status/{jobId}", "FAIL", f"Job done but ideas count: {len(ideas)}, Expected: 3")
+                                    job_done = True
+                                    break
+                            elif current_status == 'error':
+                                error = status_data.get('error', 'Unknown error')
+                                log_test("GET /api/strategist/status/{jobId}", "FAIL", f"Job failed with error: {error}")
+                                job_done = True
+                                break
+                        else:
+                            log_test("GET /api/strategist/status/{jobId}", "FAIL", f"Status: {status_resp.status_code}, Expected: 200")
+                            break
+                    except Exception as e:
+                        log_test("GET /api/strategist/status/{jobId}", "FAIL", f"Polling error: {str(e)}")
+                        break
+                
+                if not job_done:
+                    log_test("GET /api/strategist/status/{jobId}", "FAIL", f"Job did not complete within {max_wait}s")
+            else:
+                log_test("POST /api/strategist/generate", "FAIL", f"Status: 202 but missing jobId or status. Response: {data}")
+        else:
+            log_test("POST /api/strategist/generate", "FAIL", f"Status: {resp.status_code}, Expected: 202")
+    except Exception as e:
+        log_test("POST /api/strategist/generate", "FAIL", f"Error: {str(e)}")
+    
+    # Test error path: POST without channelInput
+    try:
+        resp = requests.post(f"{BASE_URL}/api/strategist/generate", json={}, timeout=10)
+        if resp.status_code == 400:
+            data = resp.json()
+            if 'Kanal gerekli' in data.get('error', ''):
+                log_test("POST /api/strategist/generate (no channel)", "PASS", f"Status: 400, Error: {data.get('error')}")
+            else:
+                log_test("POST /api/strategist/generate (no channel)", "FAIL", f"Status: 400 but wrong error message: {data}")
+        else:
+            log_test("POST /api/strategist/generate (no channel)", "FAIL", f"Status: {resp.status_code}, Expected: 400")
+    except Exception as e:
+        log_test("POST /api/strategist/generate (no channel)", "FAIL", f"Error: {str(e)}")
+    
+    # Test error path: GET nonexistent job
+    try:
+        resp = requests.get(f"{BASE_URL}/api/strategist/status/xxx-nonexistent", timeout=10)
+        if resp.status_code == 404:
+            data = resp.json()
+            if 'Job bulunamadı' in data.get('error', ''):
+                log_test("GET /api/strategist/status/nonexistent", "PASS", f"Status: 404, Error: {data.get('error')}")
+            else:
+                log_test("GET /api/strategist/status/nonexistent", "FAIL", f"Status: 404 but wrong error message: {data}")
+        else:
+            log_test("GET /api/strategist/status/nonexistent", "FAIL", f"Status: {resp.status_code}, Expected: 404")
+    except Exception as e:
+        log_test("GET /api/strategist/status/nonexistent", "FAIL", f"Error: {str(e)}")
+
+def test_fix3_429_retry():
+    """FIX 3: Test 429 concurrent_request_limit retry mechanism"""
+    print(f"\n{Colors.BLUE}=== FIX 3: 429 concurrent_request_limit retry ==={Colors.END}")
+    
+    # Test POST /api/instagram/caption/generate
+    try:
+        payload = {
+            "topic": "Kahve yapımı ipuçları",
+            "tone": "engaging",
+            "niche": "yemek",
+            "includeHashtags": True
+        }
+        resp = requests.post(f"{BASE_URL}/api/instagram/caption/generate", json=payload, timeout=60)
+        
+        if resp.status_code == 200:
+            data = resp.json()
+            if 'captions' in data:
+                log_test("POST /api/instagram/caption/generate", "PASS", f"Status: 200, Captions generated")
+            else:
+                log_test("POST /api/instagram/caption/generate", "FAIL", f"Status: 200 but no captions in response: {data}")
+        else:
+            log_test("POST /api/instagram/caption/generate", "FAIL", f"Status: {resp.status_code}, Expected: 200")
+    except Exception as e:
+        log_test("POST /api/instagram/caption/generate", "FAIL", f"Error: {str(e)}")
+    
+    # Test POST /api/chat
+    try:
+        payload = {"messages": [{"role": "user", "content": "selam"}]}
+        resp = requests.post(f"{BASE_URL}/api/chat", json=payload, timeout=30)
+        
+        if resp.status_code == 200:
+            data = resp.json()
+            if 'reply' in data:
+                log_test("POST /api/chat", "PASS", f"Status: 200, Reply: {data['reply'][:50]}...")
+            else:
+                log_test("POST /api/chat", "FAIL", f"Status: 200 but no reply in response: {data}")
+        else:
+            log_test("POST /api/chat", "FAIL", f"Status: {resp.status_code}, Expected: 200")
+    except Exception as e:
+        log_test("POST /api/chat", "FAIL", f"Error: {str(e)}")
+
+def test_regression_smoke():
+    """Regression smoke tests"""
+    print(f"\n{Colors.BLUE}=== REGRESSION SMOKE TESTS ==={Colors.END}")
+    
+    # GET /api/health
+    try:
+        resp = requests.get(f"{BASE_URL}/api/health", timeout=10)
+        if resp.status_code == 200:
+            data = resp.json()
+            log_test("GET /api/health", "PASS", f"Status: 200, Response: {json.dumps(data)}")
+        else:
+            log_test("GET /api/health", "FAIL", f"Status: {resp.status_code}, Expected: 200")
+    except Exception as e:
+        log_test("GET /api/health", "FAIL", f"Error: {str(e)}")
+    
+    # GET /api/dashboard/stats
+    try:
+        resp = requests.get(f"{BASE_URL}/api/dashboard/stats", timeout=10)
+        if resp.status_code == 200:
+            data = resp.json()
+            log_test("GET /api/dashboard/stats", "PASS", f"Status: 200, Stats: {json.dumps(data)}")
+        else:
+            log_test("GET /api/dashboard/stats", "FAIL", f"Status: {resp.status_code}, Expected: 200")
+    except Exception as e:
+        log_test("GET /api/dashboard/stats", "FAIL", f"Error: {str(e)}")
+    
+    # GET /api/favorites
+    try:
+        resp = requests.get(f"{BASE_URL}/api/favorites", timeout=10)
+        if resp.status_code == 200:
+            data = resp.json()
+            log_test("GET /api/favorites", "PASS", f"Status: 200, Items: {len(data.get('items', []))}")
+        else:
+            log_test("GET /api/favorites", "FAIL", f"Status: {resp.status_code}, Expected: 200")
+    except Exception as e:
+        log_test("GET /api/favorites", "FAIL", f"Error: {str(e)}")
+    
+    # POST /api/youtube/channel (ONLY ONCE - quota limit)
+    try:
+        payload = {"input": "@MrBeast"}
+        resp = requests.post(f"{BASE_URL}/api/youtube/channel", json=payload, timeout=15)
+        if resp.status_code == 200:
+            data = resp.json()
+            if 'channel' in data:
+                log_test("POST /api/youtube/channel", "PASS", f"Status: 200, Channel: {data['channel'].get('title', 'N/A')}")
+            else:
+                log_test("POST /api/youtube/channel", "FAIL", f"Status: 200 but no channel in response")
+        else:
+            log_test("POST /api/youtube/channel", "FAIL", f"Status: {resp.status_code}, Expected: 200")
+    except Exception as e:
+        log_test("POST /api/youtube/channel", "FAIL", f"Error: {str(e)}")
+    
+    # POST /api/seo/generate
+    try:
+        payload = {"topic": "kahve"}
+        resp = requests.post(f"{BASE_URL}/api/seo/generate", json=payload, timeout=30)
+        if resp.status_code == 200:
+            data = resp.json()
+            if 'titles' in data:
+                log_test("POST /api/seo/generate", "PASS", f"Status: 200, Titles count: {len(data.get('titles', []))}")
+            else:
+                log_test("POST /api/seo/generate", "FAIL", f"Status: 200 but no titles in response")
+        else:
+            log_test("POST /api/seo/generate", "FAIL", f"Status: {resp.status_code}, Expected: 200")
+    except Exception as e:
+        log_test("POST /api/seo/generate", "FAIL", f"Error: {str(e)}")
 
 def main():
-    print(f"\n🚀 Starting Backend API Tests")
-    print(f"📍 Base URL: {BASE_URL}")
-    print(f"⏰ Started at: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n")
+    print(f"\n{Colors.BLUE}{'='*60}{Colors.END}")
+    print(f"{Colors.BLUE}Backend API Testing - CreatorOS AI Studio{Colors.END}")
+    print(f"{Colors.BLUE}Base URL: {BASE_URL}{Colors.END}")
+    print(f"{Colors.BLUE}{'='*60}{Colors.END}")
     
-    # ========================================================================
-    # 1. FAST GET ENDPOINTS (health & readonly)
-    # ========================================================================
-    print_section("1. FAST GET ENDPOINTS (Health & Readonly)")
+    # Run all tests
+    test_fix1_api_root()
+    test_fix2_strategist_job()
+    test_fix3_429_retry()
+    test_regression_smoke()
     
-    test_get_endpoint("", expected_status=200, expected_keys=["status", "app"])
-    test_get_endpoint("health", expected_status=200, expected_keys=["status", "app"])
-    test_get_endpoint("dashboard/stats", expected_status=200, 
-                     expected_keys=["generations", "favorites", "prompts", "history"])
-    test_get_endpoint("history", expected_status=200, expected_keys=["items"])
-    test_get_endpoint("favorites", expected_status=200, expected_keys=["items"])
-    test_get_endpoint("prompts", expected_status=200, expected_keys=["items"])
-    test_get_endpoint("assets", expected_status=200, expected_keys=["items"])
-    test_get_endpoint("calendar", expected_status=200, expected_keys=["items"])
-    test_get_endpoint("settings/channel", expected_status=200, expected_keys=["channel"])
-    test_get_endpoint("instagram/dashboard/stats", expected_status=200, 
-                     expected_keys=["clients", "activeClients", "monthlyRevenue", "generations"])
-    test_get_endpoint("instagram/clients", expected_status=200, expected_keys=["items"])
-    
-    # ========================================================================
-    # 2. YOUTUBE CHANNEL RESOLVE (Real YouTube Data API v3)
-    # ========================================================================
-    print_section("2. YOUTUBE CHANNEL RESOLVE (Real API - 1 call only)")
-    
-    youtube_result = test_post_endpoint(
-        "youtube/channel",
-        {"input": "@MrBeast"},
-        expected_status=200,
-        expected_keys=["channel", "videos"],
-        timeout=60
-    )
-    
-    if youtube_result:
-        print(f"   📊 Channel: {youtube_result.get('channel', {}).get('title', 'N/A')}")
-        print(f"   📊 Videos returned: {len(youtube_result.get('videos', []))}")
-    
-    # ========================================================================
-    # 3. CRUD ROUND-TRIP (MongoDB)
-    # ========================================================================
-    print_section("3. CRUD ROUND-TRIP (MongoDB)")
-    
-    # Test favorites
-    print("\n📝 Testing FAVORITES:")
-    fav_data = test_post_endpoint(
-        "favorites",
-        {"idea": {"title": "Test viral video idea", "score": 85}, "channelTitle": "Test Channel"},
-        expected_status=200,
-        expected_keys=["id", "createdAt"]
-    )
-    if fav_data:
-        print(f"   ✓ Created favorite with ID: {fav_data.get('id', 'N/A')}")
-        # Verify it appears in GET
-        fav_list = test_get_endpoint("favorites", expected_status=200, expected_keys=["items"])
-        if fav_list and any(f.get('id') == fav_data.get('id') for f in fav_list.get('items', [])):
-            print(f"   ✓ Favorite verified in GET /favorites")
-        else:
-            log_test("CRUD: Verify favorite in list", "FAIL", "Created favorite not found in list")
-    
-    # Test prompts
-    print("\n📝 Testing PROMPTS:")
-    prompt_data = test_post_endpoint(
-        "prompts",
-        {"title": "Test Prompt A", "body": "This is a test prompt content", "category": "Test"},
-        expected_status=200,
-        expected_keys=["id", "createdAt"]
-    )
-    if prompt_data:
-        print(f"   ✓ Created prompt with ID: {prompt_data.get('id', 'N/A')}")
-        prompt_list = test_get_endpoint("prompts", expected_status=200, expected_keys=["items"])
-        if prompt_list and any(p.get('id') == prompt_data.get('id') for p in prompt_list.get('items', [])):
-            print(f"   ✓ Prompt verified in GET /prompts")
-        else:
-            log_test("CRUD: Verify prompt in list", "FAIL", "Created prompt not found in list")
-    
-    # Test assets
-    print("\n📝 Testing ASSETS:")
-    asset_data = test_post_endpoint(
-        "assets",
-        {"title": "Test Note 1", "content": "Test note content", "kind": "note"},
-        expected_status=200,
-        expected_keys=["id", "createdAt"]
-    )
-    if asset_data:
-        print(f"   ✓ Created asset with ID: {asset_data.get('id', 'N/A')}")
-        asset_list = test_get_endpoint("assets", expected_status=200, expected_keys=["items"])
-        if asset_list and any(a.get('id') == asset_data.get('id') for a in asset_list.get('items', [])):
-            print(f"   ✓ Asset verified in GET /assets")
-        else:
-            log_test("CRUD: Verify asset in list", "FAIL", "Created asset not found in list")
-    
-    # Test calendar
-    print("\n📝 Testing CALENDAR:")
-    calendar_data = test_post_endpoint(
-        "calendar",
-        {"title": "Test Video Upload", "date": "2026-08-15", "note": "Test video note"},
-        expected_status=200,
-        expected_keys=["id", "createdAt"]
-    )
-    if calendar_data:
-        print(f"   ✓ Created calendar entry with ID: {calendar_data.get('id', 'N/A')}")
-        calendar_list = test_get_endpoint("calendar", expected_status=200, expected_keys=["items"])
-        if calendar_list and any(c.get('id') == calendar_data.get('id') for c in calendar_list.get('items', [])):
-            print(f"   ✓ Calendar entry verified in GET /calendar")
-        else:
-            log_test("CRUD: Verify calendar in list", "FAIL", "Created calendar entry not found in list")
-    
-    # Test settings/channel
-    print("\n📝 Testing SETTINGS/CHANNEL:")
-    settings_data = test_post_endpoint(
-        "settings/channel",
-        {"channelInput": "@MrBeast"},
-        expected_status=200,
-        expected_keys=["channel", "connectedAt"],
-        timeout=60
-    )
-    if settings_data:
-        print(f"   ✓ Set channel: {settings_data.get('channel', {}).get('title', 'N/A')}")
-        settings_get = test_get_endpoint("settings/channel", expected_status=200, expected_keys=["channel"])
-        if settings_get and settings_get.get('channel'):
-            print(f"   ✓ Channel setting verified in GET /settings/channel")
-        else:
-            log_test("CRUD: Verify settings/channel", "FAIL", "Channel setting not found in GET")
-    
-    # ========================================================================
-    # 4. LLM ENDPOINTS (Light tests - 2-3 only)
-    # ========================================================================
-    print_section("4. LLM ENDPOINTS (Light Tests)")
-    
-    # Test chat
-    print("\n🤖 Testing CHAT:")
-    chat_result = test_post_endpoint(
-        "chat",
-        {"message": "Hi, explain YouTube SEO in 5 words"},
-        expected_status=200,
-        expected_keys=["session_id", "reply"],
-        timeout=120
-    )
-    if chat_result:
-        print(f"   📝 Reply: {chat_result.get('reply', '')[:100]}...")
-    
-    # Test captions/generate
-    print("\n🤖 Testing CAPTIONS/GENERATE:")
-    caption_result = test_post_endpoint(
-        "captions/generate",
-        {"text": "This is a test video about cooking", "language": "Türkçe", "style": "clean"},
-        expected_status=200,
-        timeout=120
-    )
-    if caption_result:
-        print(f"   📝 Caption generated with keys: {list(caption_result.keys())}")
-    
-    # Test seo/generate
-    print("\n🤖 Testing SEO/GENERATE:")
-    seo_result = test_post_endpoint(
-        "seo/generate",
-        {"topic": "YouTube growth strategies 2026", "keywords": "viral, algorithm, retention"},
-        expected_status=200,
-        timeout=120
-    )
-    if seo_result:
-        print(f"   📝 SEO generated with keys: {list(seo_result.keys())}")
-    
-    # ========================================================================
-    # 5. STRATEGIST (Flagship - Long running)
-    # ========================================================================
-    print_section("5. STRATEGIST (Flagship - Long Running)")
-    
-    print("\n🎯 Testing STRATEGIST/GENERATE (count=5, timeout=180s):")
-    strategist_result = test_post_endpoint(
-        "strategist/generate",
-        {"channelInput": "@MrBeast", "count": 5, "focus": ""},
-        expected_status=200,
-        expected_keys=["id", "result", "channelSummary"],
-        timeout=180
-    )
-    if strategist_result:
-        result_data = strategist_result.get('result', {})
-        ideas = result_data.get('ideas', [])
-        print(f"   📊 Generated {len(ideas)} video ideas")
-        if ideas:
-            print(f"   📊 First idea: {ideas[0].get('title', 'N/A')[:60]}...")
-    
-    # ========================================================================
-    # 6. INSTAGRAM ENDPOINTS (Smoke tests only)
-    # ========================================================================
-    print_section("6. INSTAGRAM ENDPOINTS (Smoke Tests)")
-    
-    print("\n📸 Testing INSTAGRAM/CAPTION/GENERATE:")
-    ig_caption_result = test_post_endpoint(
-        "instagram/caption/generate",
-        {"topic": "morning coffee routine", "tone": "funny", "niche": "lifestyle"},
-        expected_status=200,
-        timeout=120
-    )
-    if ig_caption_result:
-        captions = ig_caption_result.get('captions', [])
-        print(f"   📝 Generated {len(captions)} caption variants")
-    
-    # Already tested GET /instagram/dashboard/stats in section 1
-    print("\n📸 Instagram dashboard stats already tested in section 1")
-    
-    # ========================================================================
-    # 7. ERROR PATHS (Quick validation)
-    # ========================================================================
-    print_section("7. ERROR PATHS (Validation)")
-    
-    print("\n🚫 Testing ERROR: POST /youtube/channel with empty body:")
-    test_post_endpoint(
-        "youtube/channel",
-        {},
-        expected_status=400,
-        timeout=30
-    )
-    
-    print("\n🚫 Testing ERROR: GET /unknown/route:")
-    test_get_endpoint("unknown/route/that/does/not/exist", expected_status=404)
-    
-    # ========================================================================
-    # SUMMARY
-    # ========================================================================
-    print_section("TEST SUMMARY")
-    
-    total_tests = len(test_results["passed"]) + len(test_results["failed"]) + len(test_results["skipped"])
-    pass_rate = (len(test_results["passed"]) / total_tests * 100) if total_tests > 0 else 0
-    
-    print(f"✅ PASSED:  {len(test_results['passed'])}")
-    print(f"❌ FAILED:  {len(test_results['failed'])}")
-    print(f"⏭️  SKIPPED: {len(test_results['skipped'])}")
-    print(f"📊 TOTAL:   {total_tests}")
-    print(f"📈 PASS RATE: {pass_rate:.1f}%")
-    
-    if test_results["failed"]:
-        print(f"\n❌ FAILED TESTS DETAILS:")
-        for fail in test_results["failed"]:
-            print(f"\n  • {fail['name']}")
-            print(f"    {fail['details']}")
-    
-    print(f"\n⏰ Completed at: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n")
-    
-    # Return exit code based on failures
-    return 0 if len(test_results["failed"]) == 0 else 1
+    print(f"\n{Colors.BLUE}{'='*60}{Colors.END}")
+    print(f"{Colors.BLUE}Testing Complete{Colors.END}")
+    print(f"{Colors.BLUE}{'='*60}{Colors.END}\n")
 
 if __name__ == "__main__":
-    exit(main())
+    main()

@@ -4,8 +4,8 @@ running on port 3000. The Kubernetes ingress routes /api/* to port 8001
 (this service), so we transparently proxy it to the Next.js application.
 """
 from fastapi import FastAPI, Request, Response
-from fastapi.responses import StreamingResponse
 from starlette.middleware.cors import CORSMiddleware
+from starlette.responses import StreamingResponse
 import httpx
 import os
 import logging
@@ -30,7 +30,6 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Long timeout for LLM/YouTube long calls
 _client = httpx.AsyncClient(timeout=httpx.Timeout(600.0, connect=10.0))
 
 
@@ -54,9 +53,8 @@ HOP_BY_HOP = {
 }
 
 
-@app.api_route("/api/{path:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "HEAD"])
-async def proxy_api(path: str, request: Request):
-    url = f"{NEXT_TARGET}/api/{path}"
+async def _forward(target_path: str, request: Request) -> Response:
+    url = f"{NEXT_TARGET}{target_path}"
     if request.url.query:
         url = f"{url}?{request.url.query}"
 
@@ -76,6 +74,24 @@ async def proxy_api(path: str, request: Request):
 
     resp_headers = {k: v for k, v in upstream.headers.items() if k.lower() not in HOP_BY_HOP}
     return Response(content=upstream.content, status_code=upstream.status_code, headers=resp_headers)
+
+
+@app.api_route("/api", methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "HEAD"])
+async def proxy_api_root(request: Request):
+    return await _forward("/api/health", request)
+
+
+@app.api_route("/api/", methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "HEAD"])
+async def proxy_api_root_slash(request: Request):
+    return await _forward("/api/health", request)
+
+
+@app.api_route(
+    "/api/{path:path}",
+    methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "HEAD"],
+)
+async def proxy_api(path: str, request: Request):
+    return await _forward(f"/api/{path}", request)
 
 
 @app.get("/health")

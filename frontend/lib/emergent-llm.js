@@ -19,7 +19,7 @@ export const MODELS = {
 };
 
 // ---- Concurrency limiter (prevents Emergent proxy 429 concurrent_request_limit) ----
-const MAX_CONCURRENT = 2;
+const MAX_CONCURRENT = 1;
 let _active = 0;
 const _queue = [];
 async function acquireSlot() {
@@ -34,7 +34,7 @@ function releaseSlot() {
 }
 
 // ---- Retry with exponential backoff on 429 / transient errors ----
-async function callWithRetry(fn, { maxAttempts = 4 } = {}) {
+async function callWithRetry(fn, { maxAttempts = 6 } = {}) {
   let lastErr;
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     try {
@@ -54,9 +54,9 @@ async function callWithRetry(fn, { maxAttempts = 4 } = {}) {
         msg.includes('rate limit') ||
         msg.includes('429');
       if (!isRetryable || attempt === maxAttempts) throw e;
-      // Exponential backoff with jitter: 1s, 2.5s, 5s, 8s
-      const base = [1000, 2500, 5000, 8000][attempt - 1] || 8000;
-      const jitter = Math.floor(Math.random() * 500);
+      // Exponential backoff with jitter: 1.5s, 3s, 6s, 10s, 15s, 20s
+      const base = [1500, 3000, 6000, 10000, 15000, 20000][attempt - 1] || 20000;
+      const jitter = Math.floor(Math.random() * 800);
       await new Promise((r) => setTimeout(r, base + jitter));
       // eslint-disable-next-line no-console
       console.warn(`[LLM] retry ${attempt}/${maxAttempts} after ${base}ms (${code || status || 'err'})`);

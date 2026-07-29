@@ -242,6 +242,43 @@ agent_communication:
         - Tüm istekler /api prefix'i ile.
       Not: /api/* → FastAPI (8001) → Next.js (3000) proxy'lenir. LLM istekleri yavaş olabilir
       (10-40 sn). YouTube kotasını yakmamak için channel resolve'u 1 kere test et.
+
+  - agent: "main"
+    message: |
+      TEKRAR TEST — 3 hatanın fix'leri sonrası doğrulama gerekiyor. Base URL:
+      https://ai-studio-392.preview.emergentagent.com
+
+      FIX 1: GET /api/ redirect loop
+        - Proxy'de açık /api ve /api/ rotaları eklendi (server.py). Şimdi 200 dönmeli.
+        - Test: GET /api  → 200, JSON içerir status:ok
+                GET /api/ → 200, JSON içerir status:ok
+
+      FIX 2: Strategist gateway timeout (~70s idi)
+        - Artık job-based. POST /api/strategist/generate {"channelInput":"@MrBeast","count":3}
+          → 202 status_code, {jobId, status:"pending"} döner.
+        - GET /api/strategist/status/{jobId} → {status:"pending"|"done"|"error", progress, result?}
+        - Test akışı:
+            a) POST strategist/generate → jobId al, status 202 doğrula
+            b) 3sn aralıklarla /api/strategist/status/{jobId} polla, max 3 dakika bekle
+            c) status "done" olunca result.result.ideas dizisinin uzunluğu = count olmalı (3)
+            d) HATA yolu: POST strategist/generate {} → 400 "Kanal gerekli"
+            e) GET /api/strategist/status/nonexistent → 404
+
+      FIX 3: 429 concurrent_request_limit (Instagram caption)
+        - lib/emergent-llm.js: MAX_CONCURRENT 2→1, maxAttempts 4→6, backoff süreleri arttırıldı.
+        - Test: POST /api/instagram/caption/generate ile küçük payload (route.js'e bak).
+          Beklenen: 200 (retry sonrası da olsa). 429 dönmemeli.
+          İstersen POST /api/chat ile de tek başına dene ve OK bekle.
+
+      REGRESYON: Onceki testlerdeki çalışan endpoint'lerin bozulmamış olması lazım.
+      Hızlı smoke:
+        - GET /api/health → 200
+        - GET /api/dashboard/stats → 200
+        - GET /api/favorites, /api/prompts → 200
+        - POST /api/youtube/channel {"input":"@MrBeast"} → 200 (bir kere sadece — kota)
+        - POST /api/chat {"messages":[{"role":"user","content":"Hi"}]} → 200
+
+      Kredi bütçesi: ~15 çağrı yeterli. Uzun LLM tekrarları yapma. Log her adımın status'u.
   
   - agent: "testing"
     message: |

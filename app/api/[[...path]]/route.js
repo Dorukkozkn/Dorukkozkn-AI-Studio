@@ -1,7 +1,9 @@
 import { NextResponse } from 'next/server';
 import { v4 as uuidv4 } from 'uuid';
 import { llmJSON, llmChat, getLLM } from '@/lib/emergent-llm';
+import { geminiAnalyzeYouTube } from '@/lib/gemini';
 import { resolveChannel, fetchRecentVideos, parseISO8601Duration } from '@/lib/youtube';
+import { downloadYouTube, urlRemoveWatermark } from '@/lib/downloader';
 import { db } from '@/lib/mongo';
 
 export const runtime = 'nodejs';
@@ -67,6 +69,13 @@ export async function GET(req, ctx) {
       historyCount = await database.collection('history').countDocuments({});
     }
     return ok({ generations, favorites: favCount, prompts: promptCount, history: historyCount });
+  }
+
+  if (path === 'settings/channel') {
+    const database = await db();
+    if (!database) return ok({ channel: null });
+    const doc = await database.collection('settings').findOne({ id: 'default' });
+    return ok({ channel: doc?.channel || null, connectedAt: doc?.connectedAt || null });
   }
 
   return err('Bulunamadı', 404);
@@ -376,6 +385,97 @@ export async function POST(req, ctx) {
           medium: v.snippet.thumbnails?.medium?.url,
         },
       });
+    }
+
+    /* ---- SHORTS GENERATE (Gemini native YouTube video analysis) ---- */
+    if (path === 'shorts/generate') {
+      const { videoUrl, count = 5 } = body;
+      if (!videoUrl) return err('Video URL gerekli', 400);
+      // Normalize to clean YouTube URL
+      const m = String(videoUrl).match(/(?:v=|youtu\.be\/|shorts\/)([\w-]{11})/) || String(videoUrl).match(/^([\w-]{11})$/);
+      const vid = m ? m[1] : null;
+      if (!vid) return err('Geçerli YouTube URL gerekli', 400);
+      const cleanUrl = `https://www.youtube.com/watch?v=${vid}`;
+
+      // Fetch metadata for header info
+      const meta = await fetch(`https://www.googleapis.com/youtube/v3/videos?part=snippet,contentDetails,statistics&id=${vid}&key=${process.env.YOUTUBE_API_KEY}`).then(r=>r.json());
+      const v = meta.items?.[0];
+      if (!v) return err('YouTube videosu bulunamadı', 404);
+      const durationSec = parseISO8601Duration(v.contentDetails.duration);
+
+      const prompt = `Bu YouTube videosunu izle. En viral potansiyele sahip ${count} sahneyi bul (10-60 saniye arası). Her sahne için TAM zaman damgası (MM:SS - MM:SS), kısa hook, üstteki metin (text overlay), o segmentteki gerçek Türkçe transkript, emoji ile 3-5 satırlık altyazı, hashtag'ler ve short başlığı ver.\n\nSADECE bu JSON şemasında dön:\n{\n  "video_summary": "1 cümle özet",\n  "shorts": [\n    {\n      "rank": 1,\n      "start_sec": 0,\n      "end_sec": 0,\n      "time_range": "MM:SS - MM:SS",\n      "duration_sec": 0,\n      "hook": "ilk 3 saniye kancası",\n      "text_overlay": "üstteki dikkat çekici kısa metin",\n      "transcript_tr": "o segmentteki tam Türkçe transkript",\n      "caption_lines": ["🔥 satır 1","satır 2","satır 3"],\n      "hashtags": ["#trend"],\n      "short_title": "70 karakter altı",\n      "why_viral": "neden viral olur - 1 cümle",\n      "virality_score": 0-100\n    }\n  ]\n}\n\nTÜM METİN TÜRKÇE. Skorlara göre azalan sıralı.`;
+
+      const result = await geminiAnalyzeYouTube({ videoUrl: cleanUrl, prompt, temperature: 0.7 });
+
+      const record = {
+        id: uuidv4(), kind: 'shorts',
+        videoId: vid,
+        video: { id: vid, title: v.snippet.title, channel: v.snippet.channelTitle, thumbnail: v.snippet.thumbnails?.high?.url, duration: durationSec, views: Number(v.statistics.viewCount||0) },
+        result, createdAt: new Date().toISOString(),
+      };
+      const database = await db();
+      if (database) await database.collection('history').insertOne(record);
+      return ok(record);
+    }
+
+    /* ---- SETTINGS: connected channel ---- */
+    if (path === 'settings/channel') {
+      const { channelInput } = body;
+      if (!channelInput) return err('Kanal gerekli', 400);
+      const channel = await resolveChannel(channelInput);
+      const database = await db();
+      const shaped = shapeChannel(channel);
+      const record = { id: 'default', kind: 'connected_channel', channel: shaped, connectedAt: new Date().toISOString() };
+      if (database) await database.collection('settings').updateOne({ id: 'default' }, { $set: record }, { upsert: true });
+      return ok(record);
+    }
+
+    /* ---- REAL VIDEO DOWNLOAD (yt-dlp) ---- */
+    if (path === 'download/video') {
+      const { url, quality = '720' } = body;
+      if (!url) return err('URL gerekli', 400);
+      const result = await downloadYouTube({ url, quality });
+      const database = await db();
+      if (database) await database.collection('history').insertOne({ id: uuidv4(), kind: 'download', url, quality, result, createdAt: new Date().toISOString() });
+      return ok(result);
+    }
+
+    /* ---- REAL WATERMARK REMOVAL (yt-dlp + ffmpeg delogo) ---- */
+    if (path === 'watermark/remove') {
+      const { url, preset = 'gemini_br', region } = body;
+      if (!url) return err('URL gerekli', 400);
+      const result = await urlRemoveWatermark({ url, preset, region });
+      const database = await db();
+      if (database) await database.collection('history').insertOne({ id: uuidv4(), kind: 'watermark', url, result, createdAt: new Date().toISOString() });
+      return ok(result);
+    }
+
+    /* ---- REAL-ESRGAN via Replicate ---- */
+    if (path === 'enhancer/upscale') {
+      const token = process.env.REPLICATE_API_TOKEN;
+      if (!token) return err('Replicate API token bulunamadı — Ayarlar\'dan ekleyin', 400);
+      const { image_url, image_base64, scale = 4, face_enhance = true } = body;
+      const input = image_url || (image_base64 ? `data:image/jpeg;base64,${image_base64}` : null);
+      if (!input) return err('Görsel gerekli', 400);
+      // Replicate Real-ESRGAN model
+      const createRes = await fetch('https://api.replicate.com/v1/predictions', {
+        method: 'POST',
+        headers: { 'Authorization': `Token ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          version: '350d32041630ffbe63c8352783a26d94126809164e54085352f8326e53999085', // nightmareai/real-esrgan
+          input: { image: input, scale, face_enhance },
+        }),
+      }).then(r => r.json());
+      if (createRes.error) return err(createRes.error, 500);
+      // Poll for completion
+      let final = createRes;
+      const maxWait = 60000; const start = Date.now();
+      while ((final.status === 'starting' || final.status === 'processing') && Date.now() - start < maxWait) {
+        await new Promise(r => setTimeout(r, 2000));
+        final = await fetch(final.urls.get, { headers: { 'Authorization': `Token ${token}` } }).then(r => r.json());
+      }
+      if (final.status !== 'succeeded') return err('Enhance başarısız: ' + (final.error || final.status), 500);
+      return ok({ output: final.output, scale, face_enhance });
     }
 
     return err('Rota bulunamadı: ' + path, 404);

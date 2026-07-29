@@ -38,9 +38,7 @@ const NAV = [
     { key: 'automations', label: 'Otomatik Metadata', icon: Cpu },
   ]},
   { group: 'Video', items: [
-    { key: 'downloads', label: 'Video İndir', icon: Download, badge: 'CANLI' },
     { key: 'watermark', label: 'Filigran Sil', icon: Eraser, badge: 'AI' },
-    { key: 'enhancer', label: 'Video/Görsel Büyütücü', icon: Rocket },
   ]},
   { group: 'Büyüme', items: [
     { key: 'trends', label: 'Trend Kaşifi', icon: TrendingUp },
@@ -1805,9 +1803,7 @@ function App() {
       case 'script': return <ScriptPage />;
       case 'seo': return <SeoPage />;
       case 'automations': return <AutomationsPage />;
-      case 'downloads': return <DownloadsPage />;
       case 'watermark': return <WatermarkPage />;
-      case 'enhancer': return <EnhancerPage />;
       case 'trends': return <TrendsPage />;
       case 'analytics': return <AnalyticsPage title="Kanal Analizi" subtitle="Herhangi bir kanalı gerçek YouTube verisiyle analiz et" endpoint="analytics/channel" />;
       case 'deep': return <DeepAnalyticsPage channel={channel} />;

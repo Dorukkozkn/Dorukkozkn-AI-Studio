@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-CRITICAL JSON Parse Error Fix Verification Test Suite
-Tests all LLM endpoints to ensure NO JSON parse errors occur.
-Budget: max 20 credits, 90s timeout per LLM call
+Backend API Regression Test Suite
+Tests all endpoints after Gemini API key migration
+Verifies: 200 responses, valid JSON, no budget errors, no JSON parse errors
 """
 
 import requests
@@ -11,367 +11,377 @@ import time
 import sys
 from typing import Dict, Any, Tuple
 
-# Base URL from environment
+# Base URL
 BASE_URL = "https://ai-studio-392.preview.emergentagent.com"
-API_BASE = f"{BASE_URL}/api"
 
 # Test results tracking
 test_results = []
 total_tests = 0
 passed_tests = 0
+failed_tests = 0
 
-def log_test(name: str, passed: bool, status_code: int = None, response_preview: str = "", error: str = ""):
+def log_test(test_name: str, endpoint: str, status_code: int, response_snippet: str, passed: bool, error_msg: str = ""):
     """Log test result"""
-    global total_tests, passed_tests
+    global total_tests, passed_tests, failed_tests
     total_tests += 1
     if passed:
         passed_tests += 1
+        result = "✅ PASS"
+    else:
+        failed_tests += 1
+        result = "❌ FAIL"
     
-    result = {
-        "name": name,
-        "passed": passed,
-        "status_code": status_code,
-        "response_preview": response_preview[:300] if response_preview else "",
-        "error": error
-    }
-    test_results.append(result)
+    test_results.append({
+        "test": test_name,
+        "endpoint": endpoint,
+        "status": status_code,
+        "response_snippet": response_snippet[:200],
+        "result": result,
+        "error": error_msg
+    })
     
-    status = "✅ PASS" if passed else "❌ FAIL"
-    print(f"\n{status} - {name}")
-    if status_code:
-        print(f"  Status: {status_code}")
-    if response_preview:
-        print(f"  Response: {response_preview[:200]}...")
-    if error:
-        print(f"  Error: {error}")
+    print(f"\n{'='*80}")
+    print(f"TEST: {test_name}")
+    print(f"Endpoint: {endpoint}")
+    print(f"Status: {status_code}")
+    print(f"Result: {result}")
+    if error_msg:
+        print(f"Error: {error_msg}")
+    print(f"Response snippet: {response_snippet[:200]}")
+    print(f"{'='*80}")
 
-def check_json_errors(response_text: str) -> Tuple[bool, str]:
-    """Check for JSON parse errors in response"""
-    error_patterns = [
-        "Model did not return valid JSON",
-        "Expected ',' or ']'",
-        "SyntaxError",
-        "JSON.parse",
-        "Unexpected token",
-        "Unexpected end of JSON"
-    ]
-    
-    for pattern in error_patterns:
-        if pattern in response_text:
-            return False, f"JSON parse error detected: {pattern}"
-    
-    return True, ""
+def check_budget_error(response_text: str) -> bool:
+    """Check if response contains budget exceeded error"""
+    budget_keywords = ["budget has been exceeded", "budget exceeded", "bütçe aşıldı", "bütçe doldu"]
+    return any(keyword.lower() in response_text.lower() for keyword in budget_keywords)
 
-def test_endpoint(name: str, method: str, path: str, body: Dict[Any, Any] = None, timeout: int = 90) -> bool:
-    """Test an endpoint and verify response"""
-    url = f"{API_BASE}/{path}"
+def test_endpoint(test_name: str, method: str, endpoint: str, body: Dict[Any, Any] = None, expected_field: str = None, min_count: int = None) -> Tuple[bool, str]:
+    """
+    Test an endpoint
+    Returns: (passed, error_message)
+    """
+    url = f"{BASE_URL}{endpoint}"
     
     try:
         if method == "GET":
-            response = requests.get(url, timeout=timeout)
+            response = requests.get(url, timeout=90)
         elif method == "POST":
-            response = requests.post(url, json=body, timeout=timeout)
+            response = requests.post(url, json=body, timeout=90)
         else:
-            log_test(name, False, error=f"Unsupported method: {method}")
-            return False
+            return False, f"Unsupported method: {method}"
+        
+        status_code = response.status_code
+        response_text = response.text
+        
+        # Check for budget error (CRITICAL REGRESSION)
+        if check_budget_error(response_text):
+            log_test(test_name, endpoint, status_code, response_text, False, "CRITICAL: Budget has been exceeded error detected!")
+            return False, "Budget exceeded error"
         
         # Check status code
-        if response.status_code not in [200, 202]:
-            log_test(name, False, response.status_code, response.text[:300], 
-                    f"Expected 200/202, got {response.status_code}")
-            return False
-        
-        # Check for JSON parse errors in response text
-        no_json_errors, error_msg = check_json_errors(response.text)
-        if not no_json_errors:
-            log_test(name, False, response.status_code, response.text[:300], error_msg)
-            return False
+        if status_code != 200:
+            log_test(test_name, endpoint, status_code, response_text, False, f"Expected 200, got {status_code}")
+            return False, f"Status code {status_code}"
         
         # Try to parse JSON
         try:
             data = response.json()
         except json.JSONDecodeError as e:
-            log_test(name, False, response.status_code, response.text[:300], 
-                    f"Failed to parse JSON: {str(e)}")
-            return False
+            log_test(test_name, endpoint, status_code, response_text, False, f"JSON parse error: {str(e)}")
+            return False, "JSON parse error"
         
-        # Check for empty response
-        if not data:
-            log_test(name, False, response.status_code, str(data), "Empty response")
-            return False
+        # Check for expected field if specified
+        if expected_field:
+            if expected_field not in data:
+                log_test(test_name, endpoint, status_code, response_text, False, f"Missing expected field: {expected_field}")
+                return False, f"Missing field: {expected_field}"
+            
+            # Check if field is populated
+            field_value = data[expected_field]
+            if not field_value:
+                log_test(test_name, endpoint, status_code, response_text, False, f"Field '{expected_field}' is empty")
+                return False, f"Empty field: {expected_field}"
+            
+            # Check min count if specified
+            if min_count is not None and isinstance(field_value, list):
+                if len(field_value) < min_count:
+                    log_test(test_name, endpoint, status_code, response_text, False, f"Field '{expected_field}' has {len(field_value)} items, expected >= {min_count}")
+                    return False, f"Insufficient items in {expected_field}"
         
-        log_test(name, True, response.status_code, json.dumps(data)[:300])
-        return True
+        # Success
+        log_test(test_name, endpoint, status_code, json.dumps(data)[:200], True)
+        return True, ""
         
     except requests.exceptions.Timeout:
-        log_test(name, False, error=f"Timeout after {timeout}s")
-        return False
+        log_test(test_name, endpoint, 0, "", False, "Request timeout (90s)")
+        return False, "Timeout"
     except Exception as e:
-        log_test(name, False, error=f"Exception: {str(e)}")
-        return False
+        log_test(test_name, endpoint, 0, "", False, str(e))
+        return False, str(e)
 
-def test_strategist_job():
-    """Test strategist job pattern with polling"""
-    name = "K) Strategist Job Pattern"
+def test_strategist_job() -> Tuple[bool, str]:
+    """
+    Test K: Strategist job pattern
+    K1) POST /api/strategist/generate -> 202, jobId
+    K2) Poll GET /api/strategist/status/{jobId} every 4-5s, max 3 min
+    K3) status="done", result.result.ideas.length >= 4 (requested 5, min 4 acceptable)
+    """
+    test_name = "K) Strategist Job Pattern"
+    
+    # K1: Create job
+    url = f"{BASE_URL}/api/strategist/generate"
+    body = {"channelInput": "@MrBeast", "count": 5}
     
     try:
-        # Step 1: Create job
-        print(f"\n🔄 Testing {name}")
-        print("  Step 1: Creating strategist job...")
+        print(f"\n{'='*80}")
+        print(f"TEST: {test_name}")
+        print(f"K1) Creating strategist job...")
         
-        response = requests.post(
-            f"{API_BASE}/strategist/generate",
-            json={"channelInput": "@MrBeast", "count": 5},
-            timeout=30
-        )
+        response = requests.post(url, json=body, timeout=90)
+        status_code = response.status_code
+        response_text = response.text
         
-        if response.status_code != 202:
-            log_test(name, False, response.status_code, response.text[:300],
-                    f"Expected 202, got {response.status_code}")
-            return False
+        # Check for budget error
+        if check_budget_error(response_text):
+            log_test(test_name, "/api/strategist/generate", status_code, response_text, False, "CRITICAL: Budget has been exceeded error detected!")
+            return False, "Budget exceeded error"
         
-        data = response.json()
-        if "jobId" not in data:
-            log_test(name, False, response.status_code, str(data), "No jobId in response")
-            return False
+        # Check status code (should be 202)
+        if status_code != 202:
+            log_test(test_name, "/api/strategist/generate", status_code, response_text, False, f"Expected 202, got {status_code}")
+            return False, f"Status code {status_code}"
         
-        job_id = data["jobId"]
-        print(f"  Job created: {job_id}")
+        # Parse JSON
+        try:
+            data = response.json()
+        except json.JSONDecodeError as e:
+            log_test(test_name, "/api/strategist/generate", status_code, response_text, False, f"JSON parse error: {str(e)}")
+            return False, "JSON parse error"
         
-        # Step 2: Poll for completion
-        print("  Step 2: Polling for completion (max 3 minutes)...")
+        # Get jobId
+        job_id = data.get("jobId")
+        if not job_id:
+            log_test(test_name, "/api/strategist/generate", status_code, response_text, False, "Missing jobId in response")
+            return False, "Missing jobId"
+        
+        print(f"✓ Job created: {job_id}")
+        
+        # K2: Poll for status
+        print(f"K2) Polling for job status (max 3 min)...")
+        status_url = f"{BASE_URL}/api/strategist/status/{job_id}"
         max_wait = 180  # 3 minutes
-        poll_interval = 5
-        elapsed = 0
+        poll_interval = 5  # 5 seconds
+        start_time = time.time()
         
-        while elapsed < max_wait:
+        while time.time() - start_time < max_wait:
             time.sleep(poll_interval)
-            elapsed += poll_interval
             
-            status_response = requests.get(
-                f"{API_BASE}/strategist/status/{job_id}",
-                timeout=10
-            )
+            poll_response = requests.get(status_url, timeout=30)
+            poll_status_code = poll_response.status_code
+            poll_response_text = poll_response.text
             
-            if status_response.status_code != 200:
-                log_test(name, False, status_response.status_code, status_response.text[:300],
-                        f"Status check failed: {status_response.status_code}")
-                return False
+            # Check for budget error
+            if check_budget_error(poll_response_text):
+                log_test(test_name, f"/api/strategist/status/{job_id}", poll_status_code, poll_response_text, False, "CRITICAL: Budget has been exceeded error detected!")
+                return False, "Budget exceeded error"
             
-            status_data = status_response.json()
-            current_status = status_data.get("status", "unknown")
+            if poll_status_code != 200:
+                log_test(test_name, f"/api/strategist/status/{job_id}", poll_status_code, poll_response_text, False, f"Poll failed with status {poll_status_code}")
+                return False, f"Poll status {poll_status_code}"
             
-            print(f"  [{elapsed}s] Status: {current_status}")
+            try:
+                poll_data = poll_response.json()
+            except json.JSONDecodeError as e:
+                log_test(test_name, f"/api/strategist/status/{job_id}", poll_status_code, poll_response_text, False, f"JSON parse error: {str(e)}")
+                return False, "JSON parse error"
             
-            if current_status == "done":
-                # Verify result
-                result = status_data.get("result", {})
+            job_status = poll_data.get("status")
+            progress = poll_data.get("progress", "")
+            print(f"  Status: {job_status} - {progress}")
+            
+            if job_status == "done":
+                # K3: Check result
+                print(f"K3) Job completed, checking result...")
+                result = poll_data.get("result")
                 if not result:
-                    log_test(name, False, 200, str(status_data), "No result in done status")
-                    return False
+                    log_test(test_name, f"/api/strategist/status/{job_id}", poll_status_code, poll_response_text, False, "Missing result in completed job")
+                    return False, "Missing result"
                 
-                result_data = result.get("result", {})
-                ideas = result_data.get("ideas", [])
-                analysis = result_data.get("analysis", {})
-                channel_dna = analysis.get("channel_dna", "")
+                # Check ideas count
+                ideas = result.get("result", {}).get("ideas", [])
+                ideas_count = len(ideas)
+                print(f"  Ideas generated: {ideas_count}")
                 
-                # Check ideas count (min 3, requested 5)
-                if len(ideas) < 3:
-                    log_test(name, False, 200, str(status_data)[:300],
-                            f"Expected >= 3 ideas, got {len(ideas)}")
-                    return False
+                if ideas_count < 4:
+                    log_test(test_name, f"/api/strategist/status/{job_id}", poll_status_code, poll_response_text, False, f"Expected >= 4 ideas, got {ideas_count}")
+                    return False, f"Insufficient ideas: {ideas_count}"
                 
-                # Check channel_dna
-                if not channel_dna or not isinstance(channel_dna, str):
-                    log_test(name, False, 200, str(status_data)[:300],
-                            "channel_dna is empty or not a string")
-                    return False
-                
-                # Check for JSON parse errors
-                no_json_errors, error_msg = check_json_errors(json.dumps(status_data))
-                if not no_json_errors:
-                    log_test(name, False, 200, str(status_data)[:300], error_msg)
-                    return False
-                
-                log_test(name, True, 200, 
-                        f"Job completed: {len(ideas)} ideas, channel_dna: {channel_dna[:50]}...")
-                return True
+                # Success
+                log_test(test_name, f"/api/strategist/status/{job_id}", poll_status_code, json.dumps(poll_data)[:200], True)
+                return True, ""
             
-            elif current_status == "error":
-                error_msg = status_data.get("error", "Unknown error")
-                log_test(name, False, 200, str(status_data)[:300], f"Job failed: {error_msg}")
-                return False
+            elif job_status == "error":
+                error_msg = poll_data.get("error", "Unknown error")
+                log_test(test_name, f"/api/strategist/status/{job_id}", poll_status_code, poll_response_text, False, f"Job failed: {error_msg}")
+                return False, f"Job error: {error_msg}"
         
         # Timeout
-        log_test(name, False, error=f"Job did not complete within {max_wait}s")
-        return False
+        log_test(test_name, f"/api/strategist/status/{job_id}", 0, "", False, "Job polling timeout (3 min)")
+        return False, "Polling timeout"
         
     except Exception as e:
-        log_test(name, False, error=f"Exception: {str(e)}")
-        return False
+        log_test(test_name, "/api/strategist/generate", 0, "", False, str(e))
+        return False, str(e)
 
 def main():
     """Run all tests"""
-    print("=" * 80)
-    print("CRITICAL JSON PARSE ERROR FIX VERIFICATION")
-    print("=" * 80)
-    print(f"Base URL: {BASE_URL}")
-    print(f"Budget: max 20 credits")
-    print(f"Timeout per LLM: 90s")
-    print("=" * 80)
+    print("\n" + "="*80)
+    print("BACKEND API REGRESSION TEST SUITE")
+    print("Testing Gemini API Direct Integration (Bypass Emergent Proxy)")
+    print("="*80)
     
-    # L) Regression tests first (fast)
-    print("\n" + "=" * 80)
-    print("L) REGRESSION TESTS")
-    print("=" * 80)
-    test_endpoint("L1) GET /api/health", "GET", "health", timeout=10)
-    test_endpoint("L2) GET /api/dashboard/stats", "GET", "dashboard/stats", timeout=10)
-    
-    # A-J) LLM endpoint tests
-    print("\n" + "=" * 80)
-    print("A-J) LLM ENDPOINT TESTS")
-    print("=" * 80)
-    
+    # A) POST /api/chat
     test_endpoint(
-        "A) POST /api/chat",
+        "A) Chat Endpoint",
         "POST",
-        "chat",
-        {"message": "kısa selam ver"},
-        timeout=90
+        "/api/chat",
+        {"message": "selam"},
+        expected_field="reply"
     )
     
+    # B) POST /api/seo/generate
     test_endpoint(
-        "B) POST /api/seo/generate",
+        "B) SEO Generate",
         "POST",
-        "seo/generate",
+        "/api/seo/generate",
         {"topic": "kahve demleme"},
-        timeout=90
+        expected_field="titles",
+        min_count=3
     )
     
+    # C) POST /api/script/generate
     test_endpoint(
-        "C) POST /api/script/generate",
+        "C) Script Generate",
         "POST",
-        "script/generate",
+        "/api/script/generate",
         {"topic": "kahve", "style": "storytelling", "length": "short"},
-        timeout=90
+        expected_field="script"
     )
     
+    # D) POST /api/captions/generate
     test_endpoint(
-        "D) POST /api/captions/generate",
+        "D) Captions Generate",
         "POST",
-        "captions/generate",
-        {"text": "Kahve demleme sanatı hakkında kısa bir video", "language": "Türkçe", "style": "clean"},
-        timeout=90
+        "/api/captions/generate",
+        {"text": "Kahve demleme sanatı", "language": "Türkçe", "style": "clean"},
+        expected_field="lines"
     )
     
+    # E) POST /api/trends/explore
     test_endpoint(
-        "E) POST /api/trends/explore",
+        "E) Trends Explore",
         "POST",
-        "trends/explore",
-        {"topic": "teknoloji"},
-        timeout=90
+        "/api/trends/explore",
+        {"topic": "teknoloji"}
     )
     
+    # F) POST /api/instagram/caption/generate
     test_endpoint(
-        "F) POST /api/instagram/caption/generate",
+        "F) Instagram Caption Generate",
         "POST",
-        "instagram/caption/generate",
-        {"topic": "kahve tarifleri", "tone": "eğlenceli", "niche": "yemek"},
-        timeout=90
+        "/api/instagram/caption/generate",
+        {"topic": "kahve", "tone": "eğlenceli", "niche": "yemek"},
+        expected_field="captions"
     )
     
+    # G) POST /api/instagram/reels/generate
     test_endpoint(
-        "G) POST /api/instagram/reels/generate",
+        "G) Instagram Reels Generate",
         "POST",
-        "instagram/reels/generate",
-        {"niche": "yemek", "audience": "genç yetişkinler", "count": 3, "focus": "viral içerik"},
-        timeout=90
+        "/api/instagram/reels/generate",
+        {"niche": "yemek", "audience": "kahve severler", "count": 5},
+        expected_field="ideas"
     )
     
+    # H) POST /api/instagram/hashtags/research
     test_endpoint(
-        "H) POST /api/instagram/hashtags/research",
+        "H) Instagram Hashtags Research",
         "POST",
-        "instagram/hashtags/research",
-        {"topic": "kahve", "niche": "yemek"},
-        timeout=90
+        "/api/instagram/hashtags/research",
+        {"topic": "kahve", "niche": "yemek"}
     )
     
+    # I) POST /api/instagram/bio/optimize
     test_endpoint(
-        "I) POST /api/instagram/bio/optimize",
+        "I) Instagram Bio Optimize",
         "POST",
-        "instagram/bio/optimize",
-        {"niche": "yemek", "goal": "more followers", "usp": "Türk mutfağı uzmanı"},
-        timeout=90
+        "/api/instagram/bio/optimize",
+        {"niche": "kahve", "goal": "more followers", "currentBio": "Kahve tutkunu"}
     )
     
+    # J) POST /api/instagram/trends/explore
     test_endpoint(
-        "J) POST /api/instagram/trends/explore",
+        "J) Instagram Trends Explore",
         "POST",
-        "instagram/trends/explore",
-        {"niche": "yemek"},
-        timeout=90
+        "/api/instagram/trends/explore",
+        {"niche": "yemek"}
     )
     
     # K) Strategist job pattern
-    print("\n" + "=" * 80)
-    print("K) STRATEGIST JOB PATTERN TEST")
-    print("=" * 80)
     test_strategist_job()
     
-    # Summary
-    print("\n" + "=" * 80)
+    # L) GET /api/health
+    test_endpoint(
+        "L) Health Check",
+        "GET",
+        "/api/health"
+    )
+    
+    # M) GET /api/dashboard/stats
+    test_endpoint(
+        "M) Dashboard Stats",
+        "GET",
+        "/api/dashboard/stats"
+    )
+    
+    # Print summary
+    print("\n" + "="*80)
     print("TEST SUMMARY")
-    print("=" * 80)
+    print("="*80)
     print(f"Total Tests: {total_tests}")
-    print(f"Passed: {passed_tests}")
-    print(f"Failed: {total_tests - passed_tests}")
+    print(f"Passed: {passed_tests} ✅")
+    print(f"Failed: {failed_tests} ❌")
     print(f"Pass Rate: {(passed_tests/total_tests*100):.1f}%")
+    print("="*80)
     
-    print("\n" + "=" * 80)
-    print("DETAILED RESULTS")
-    print("=" * 80)
+    # Print failed tests details
+    if failed_tests > 0:
+        print("\nFAILED TESTS DETAILS:")
+        print("="*80)
+        for result in test_results:
+            if "❌" in result["result"]:
+                print(f"\n{result['test']}")
+                print(f"  Endpoint: {result['endpoint']}")
+                print(f"  Status: {result['status']}")
+                print(f"  Error: {result['error']}")
+                print(f"  Response: {result['response_snippet']}")
     
-    # Show failed tests first
-    failed = [r for r in test_results if not r["passed"]]
-    if failed:
-        print("\n❌ FAILED TESTS:")
-        for r in failed:
-            print(f"\n  {r['name']}")
-            if r['status_code']:
-                print(f"    Status: {r['status_code']}")
-            if r['error']:
-                print(f"    Error: {r['error']}")
-            if r['response_preview']:
-                print(f"    Response: {r['response_preview'][:150]}...")
+    # Check for critical regressions
+    critical_issues = []
+    for result in test_results:
+        if "budget" in result["error"].lower():
+            critical_issues.append(f"CRITICAL REGRESSION: {result['test']} - Budget exceeded error detected!")
     
-    # Show passed tests
-    passed = [r for r in test_results if r["passed"]]
-    if passed:
-        print("\n✅ PASSED TESTS:")
-        for r in passed:
-            print(f"  {r['name']}")
-    
-    # Critical check
-    print("\n" + "=" * 80)
-    print("CRITICAL CHECKS")
-    print("=" * 80)
-    
-    json_errors_found = False
-    for r in test_results:
-        if "JSON parse error" in r.get("error", ""):
-            json_errors_found = True
-            print(f"❌ JSON PARSE ERROR in {r['name']}: {r['error']}")
-    
-    if not json_errors_found:
-        print("✅ NO JSON PARSE ERRORS DETECTED")
+    if critical_issues:
+        print("\n" + "="*80)
+        print("⚠️  CRITICAL REGRESSIONS DETECTED ⚠️")
+        print("="*80)
+        for issue in critical_issues:
+            print(f"  {issue}")
+        print("="*80)
     
     # Exit code
-    if passed_tests == total_tests and not json_errors_found:
-        print("\n🎉 ALL TESTS PASSED - JSON PARSE FIX VERIFIED")
-        sys.exit(0)
-    else:
-        print(f"\n⚠️  {total_tests - passed_tests} TESTS FAILED")
-        sys.exit(1)
+    sys.exit(0 if failed_tests == 0 else 1)
 
 if __name__ == "__main__":
     main()

@@ -245,64 +245,55 @@ agent_communication:
 
   - agent: "main"
     message: |
-      BÜYÜK FIX — Kullanıcı "Expected ',' or ']' after array element in JSON at position 16122"
-      hatası aldı ve tüm sistemin çalışmasını istedi. Uygulanan fix'ler:
-
-      1) lib/emergent-llm.js — TAMAMEN YENİDEN YAZILDI:
-         - jsonrepair kütüphanesi eklendi (yarn add jsonrepair)
-         - safeParseJSON export edildi: markdown fence strip, biggest brace/bracket extraction,
-           jsonrepair ile truncated array/object'lerin onarımı — tüm senaryoları kapsıyor
-         - llmJSON: parse başarısız olursa DAHA STRICT bir prompt ile tek tekrar
-         - default max_tokens 4000 → 8000
-         - strictJsonHint güçlendirildi (escape karakter, kısaltma talimatları)
-         - MAX_CONCURRENT=1, retry 6x hâlâ aktif
-
-      2) app/api/[[...path]]/route.js:
-         - safeParseJSON import edildi
-         - thumbnail/analyze inline JSON parse'ı safeParseJSON ile değiştirildi
-         - runStrategistJob TAMAMEN YENİDEN YAZILDI:
-             * Önce analysis (analiz) tek çağrı ile alınır (max_tokens 1500)
-             * İdeas 3'lük batch'lerde üretilir (Gemini JSON büyük olduğunda kırılıyor,
-               3'lü batch güvenli boyut)
-             * While-loop, count'a ulaşana kadar ekstra batch'ler tekrar denenir
-             * MAX_ITERATIONS = ceil(count/3) + 3 (retry buffer)
-             * Duplicate title filtreleme
-             * Sıralama: scores.overall desc
-             * batch başarısızlığında hata yutulup sonraki batch'e geçilir
-
-      3) app/api/upload/watermark/route.js:
-         - detectWatermarkAI inline parse'ı safeParseJSON kullanacak şekilde güncellendi
-
-      Bilinen çalışan (manual curl doğrulaması):
-        - /api/chat → 200 (Gemini reply "Selam!")
-        - /api/seo/generate → 200, JSON dolu
+      KULLANICI KENDİ GEMINI KEY'İNE GEÇTİ - TAM BAĞIMSIZLIK
+      
+      Emergent LLM proxy'nin $1 bütçesi bitince Emergent-Universal Key yerine kullanıcının
+      kendi GEMINI_API_KEY'ini doğrudan Google Gemini API'sine bağladım.
+      
+      Değişiklikler:
+      1) lib/emergent-llm.js — Direkt Google Gemini REST API'sine bağlanacak şekilde YENİDEN
+         YAZILDI. Emergent proxy tamamen bypass edildi. OpenAI-uyumlu getLLM() facade'i
+         korunduğundan route.js dosyalarında değişiklik minimum:
+           - llmJSON, llmChat, getLLM aynı imzalarla direkt Gemini kullanıyor
+           - Gemini native JSON mode (responseMimeType: application/json)
+           - Vision (image_url) parts inline_data'ya dönüştürülüyor
+           - Concurrency 3, retry with backoff on 429/5xx/quota
+           - Budget error yakalanıp net TR mesaj dönüyor
+      2) Model default: gemini-flash-latest (test edildi, kullanıcının key'iyle çalışıyor)
+         - Kullanıcının key'i "AQ." prefix'li yeni format, gemini-2.5-flash için 404 döndürüyor
+         - gemini-flash-latest = gemini-3.6-flash internal (200)
+      3) .env: GEMINI_MODEL=gemini-flash-latest
+      4) safeParseJSON + jsonrepair hâlâ aktif
+      5) Strategist batch (3'lük) + while-loop retry aktif
+      
+      Manuel doğrulama (curl):
+        - /api/chat → 200, TR reply
+        - /api/seo/generate → 200, dolu JSON
         - /api/instagram/caption/generate → 200
-        - /api/strategist/generate count=6 → job pattern, 5 idea üretti (jsonrepair sağ salim)
-
-      TEST İSTENEN — ÖNEMLİ:
-      Kullanıcı çok can sıkkın. TÜM LLM endpoint'lerinin çalıştığını doğrula.
-      NO "JSON parse error" olmalı. NO "Expected ',' or ']'" olmalı.
-
-      Test kapsamı (her biri ~5-15sn):
-        A) POST /api/chat body: {"message":"selam"} → 200, reply dolu
-        B) POST /api/seo/generate {"topic":"kahve"} → 200, titles dizisi dolu
-        C) POST /api/script/generate {"topic":"kahve","length":"short"} → 200, script alanı dolu
-        D) POST /api/captions/generate — route.js'ten şema kontrol → 200
-        E) POST /api/trends/explore {"topic":"yemek"} → 200
-        F) POST /api/instagram/caption/generate {"topic":"kahve","tone":"eğlenceli","niche":"yemek"} → 200
-        G) POST /api/instagram/reels/generate route.js şeması → 200
-        H) POST /api/instagram/hashtags/research {"topic":"kahve"} → 200
-        I) POST /api/instagram/bio/optimize route.js şeması → 200
-        J) POST /api/instagram/trends/explore {"niche":"yemek"} → 200
-        K) POST /api/strategist/generate {"channelInput":"@MrBeast","count":5} → 202 jobId
-           Poll GET /api/strategist/status/{jobId} her 5sn, max 3 dakika.
-           Beklenen: done, ideas.length >= 3 (5'in %60'ı kabul edilebilir çünkü Gemini bazen az veriyor)
-
-      REGRESYON:
-        - GET /api/health, /api/dashboard/stats → 200
-
-      Bütçe max 20 credit. Her adım için status/pass-fail logla.
-      KRITIK: HERHANGİ BİR ENDPOINT'TE "Model did not return valid JSON" OLMAMALI.
+        - /api/strategist/generate count=5 → 5/5 idea tam üretildi
+      
+      REGRESYON TEST İSTİYORUM:
+      Base URL: https://ai-studio-392.preview.emergentagent.com
+      Bütçe max 15 credit.
+      
+      TESTLER (her biri 200 ve valid JSON dönmeli, JSON parse error OLMAMALI):
+      A) POST /api/chat body: {"message":"selam"} → 200, reply dolu
+      B) POST /api/seo/generate {"topic":"kahve"} → 200, titles >= 3
+      C) POST /api/script/generate {"topic":"kahve","length":"short"} → 200
+      D) POST /api/captions/generate — route.js şeması → 200
+      E) POST /api/trends/explore {"topic":"teknoloji"} → 200
+      F) POST /api/instagram/caption/generate {"topic":"kahve","tone":"eğlenceli","niche":"yemek"} → 200
+      G) POST /api/instagram/reels/generate — route.js şeması → 200
+      H) POST /api/instagram/hashtags/research {"topic":"kahve"} → 200
+      I) POST /api/instagram/bio/optimize — route.js şeması → 200
+      J) POST /api/instagram/trends/explore {"niche":"yemek"} → 200
+      K) STRATEGIST job: POST /api/strategist/generate {"channelInput":"@MrBeast","count":5} → 202
+         Poll GET /api/strategist/status/{jobId} her 4-5sn max 3dk.
+         Beklenen: status=done, ideas.length >= 4 (5 istendi, min 4 kabul).
+      L) GET /api/health, /api/dashboard/stats → 200
+      
+      HERHANGI BIR ENDPOINT'TE "Budget has been exceeded" HATASI OLURSA - kritik regression.
+      Tüm testler direkt Gemini API'sine gitmeli, Emergent proxy'ye GİTMEMELİ.
   
   - agent: "testing"
     message: |

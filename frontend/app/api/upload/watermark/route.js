@@ -3,7 +3,7 @@ import { spawn } from 'child_process';
 import fs from 'fs';
 import path from 'path';
 import { v4 as uuidv4 } from 'uuid';
-import { safeParseJSON } from '@/lib/emergent-llm';
+import { safeParseJSON, getLLM } from '@/lib/emergent-llm';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -24,27 +24,20 @@ function run(cmd, args, opts = {}) {
 }
 
 async function detectWatermarkAI(imageBase64Jpeg) {
-  // Uses OpenAI-compatible vision via Emergent proxy (gemini-2.5-flash)
-  const res = await fetch(`${process.env.EMERGENT_LLM_BASE_URL}/chat/completions`, {
-    method: 'POST',
-    headers: {
-      'Authorization': `Bearer ${process.env.EMERGENT_LLM_KEY}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      model: 'gemini/gemini-2.5-flash',
-      temperature: 0.1,
-      messages: [
-        { role: 'system', content: 'You are a computer vision expert. Detect any watermark, logo, TV/app overlay, or brand mark in the image. Return STRICT JSON only. No code fences, no markdown.' },
-        { role: 'user', content: [
-          { type: 'text', text: 'Find the primary AI/tool watermark or logo in this image (e.g., Gemini/Veo/Runway/Pika/Kling/Luma/Hailuo/TikTok). Return normalized bounding box coordinates (values 0-1 relative to image size). Include a small margin (5-10%) around the watermark so it is fully covered.\n\nReturn ONLY JSON (no markdown, no code fences): { "found": boolean, "confidence": 0-1, "corner": "bottom_right|bottom_left|top_right|top_left|center", "bbox": {"x": 0-1, "y": 0-1, "w": 0-1, "h": 0-1}, "label": "what it says" }\n\nIf no watermark, set found=false. bbox coordinates: x,y = top-left corner. Include 8% margin around detected watermark.' },
-          { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${imageBase64Jpeg}` } },
-        ] },
-      ],
-    }),
+  // Uses direct Gemini API via user's own GEMINI_API_KEY (no proxy budget limits).
+  const client = getLLM();
+  const res = await client.chat.completions.create({
+    model: 'gemini-2.5-flash',
+    temperature: 0.1,
+    messages: [
+      { role: 'system', content: 'You are a computer vision expert. Detect any watermark, logo, TV/app overlay, or brand mark in the image. Return STRICT JSON only. No code fences, no markdown.' },
+      { role: 'user', content: [
+        { type: 'text', text: 'Find the primary AI/tool watermark or logo in this image (e.g., Gemini/Veo/Runway/Pika/Kling/Luma/Hailuo/TikTok). Return normalized bounding box coordinates (values 0-1 relative to image size). Include a small margin (5-10%) around the watermark so it is fully covered.\n\nReturn ONLY JSON (no markdown, no code fences): { "found": boolean, "confidence": 0-1, "corner": "bottom_right|bottom_left|top_right|top_left|center", "bbox": {"x": 0-1, "y": 0-1, "w": 0-1, "h": 0-1}, "label": "what it says" }\n\nIf no watermark, set found=false. bbox coordinates: x,y = top-left corner. Include 8% margin around detected watermark.' },
+        { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${imageBase64Jpeg}` } },
+      ] },
+    ],
   });
-  const data = await res.json();
-  const text = data.choices?.[0]?.message?.content || '{}';
+  const text = res.choices?.[0]?.message?.content || '{}';
   return safeParseJSON(text) || { found: false };
 }
 

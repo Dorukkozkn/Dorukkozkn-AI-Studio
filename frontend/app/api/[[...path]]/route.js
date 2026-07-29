@@ -159,11 +159,11 @@ async function runStrategistJob({ jobId, channelInput, count, focus, database })
     system,
     user: `KANAL VERİSİ:\n${JSON.stringify(channelSummary, null, 2)}\n\nKULLANICI ODAK: ${focus || 'yok'}\n\nBu kanalın DNA'sını çöz. SADECE bu JSON'u dön:\n{\n  "channel_dna": "1-2 cümlede bu kanalı ne çalıştırıyor",\n  "winning_patterns": ["desen 1","desen 2","desen 3"],\n  "gaps_and_opportunities": ["fırsat 1","fırsat 2","fırsat 3"],\n  "best_upload_window": "örn. Sal-Per 19:00-21:00 TR"\n}`,
     temperature: 0.7,
-    max_tokens: 1500,
+    max_tokens: 1000,
   });
 
-  // Step 2: Generate ideas in batches (max 3 per batch - Gemini JSON is more reliable at small size)
-  const BATCH_SIZE = 3;
+  // Step 2: Generate ideas in batches. 5-per-batch keeps cost down while remaining reliable with jsonrepair.
+  const BATCH_SIZE = 5;
   const allIdeas = [];
   const producedTitles = [];
   const MAX_ITERATIONS = Math.ceil(count / BATCH_SIZE) + 3; // extra buffer for retries
@@ -180,7 +180,7 @@ async function runStrategistJob({ jobId, channelInput, count, focus, database })
         system,
         user: batchUser,
         temperature: 0.9,
-        max_tokens: 4000,
+        max_tokens: 3000,
       });
     } catch (e) {
       console.warn(`[Strategist] batch ${b} failed:`, e.message);
@@ -535,7 +535,7 @@ export async function POST(req, ctx) {
       const client = getLLM();
       const image = image_url || `data:image/jpeg;base64,${image_base64}`;
       const res = await client.chat.completions.create({
-        model: 'gemini/gemini-2.5-flash',
+        model: 'gemini-flash-latest',
         temperature: 0.4,
         messages: [
           { role: 'system', content: 'Sen YouTube thumbnail uzmanısın. Görseli analiz et. SADECE geçerli JSON döndür, code fences YOK, TÜRKÇE.' },

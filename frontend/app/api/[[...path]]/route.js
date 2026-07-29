@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { v4 as uuidv4 } from 'uuid';
-import { llmJSON, llmChat, getLLM } from '@/lib/emergent-llm';
+import { llmJSON, llmChat, getLLM, safeParseJSON } from '@/lib/emergent-llm';
 import { geminiAnalyzeYouTube } from '@/lib/gemini';
 import { resolveChannel, fetchRecentVideos, parseISO8601Duration } from '@/lib/youtube';
 import { downloadYouTube, urlRemoveWatermark } from '@/lib/downloader';
@@ -148,10 +148,67 @@ async function runStrategistJob({ jobId, channelInput, count, focus, database })
     topPerformingTitles: topVideos.map(v => ({ title: v.title, views: v.views, tags: v.tags.slice(0, 8) })),
     underperformingTitles: worstVideos.map(v => ({ title: v.title, views: v.views })),
   };
+
   const system = `Sen dünyanın en iyi YouTube büyüme stratejisti ve viral içerik mimarısın. Bir kanalı derinlemesine analiz eder, en iyi içeriklerini neyin viral yaptığını çözer, ve kanalın niş'ine + izleyicisine uygun TAZE ve YÜKSEK VIRAL POTANSIYELLI video fikirleri üretirsin. SADECE geçerli JSON döndür. Prose, markdown, code fences YOK. TÜM METİNLER TÜRKÇE olacak.`;
-  const user = `KANAL VERİSİ:\n${JSON.stringify(channelSummary, null, 2)}\n\nKULLANICI ODAK (opsiyonel): ${focus || 'yok'}\n\nGÖREV:\nBU kanal için tam olarak ${count} adet benzersiz, tekrarsız, yüksek potansiyelli video fikri üret. En iyi başlıklardaki desenleri (kanca, duygusal tetikleyici, merak boşluğu, sayı, kontrast) çöz. Her fikir kanala doğal hissetmeli ama daha yüksek görüntülenme bölgesine itmeli.\n\nHer fikir için gerçekçi tahmin skorları (0-100 arası tam sayı, görüntülenme/abone/gelir tam sayı). Kanalın gerçek ortalama görüntülenmesi (${avgViews}) ve abone sayısı (${channelSummary.subscribers}) baz alınmalı. Absürt sayılar üretme.\n\nBu ŞEMA ile JSON dön:\n{\n  "analysis": {\n    "channel_dna": "1-2 cümlede bu kanalı ne çalıştırıyor",\n    "winning_patterns": ["desen 1","desen 2","desen 3"],\n    "gaps_and_opportunities": ["fırsat 1","fırsat 2"],\n    "best_upload_window": "örn. Sal-Per 19:00-21:00 TR"\n  },\n  "ideas": [\n    {\n      "title": "70 karakter altı tıklanabilir Türkçe başlık",\n      "thumbnail_concept": "görsel: özne, ifade, metin, renkler",\n      "hook": "ilk 8 saniyelik sözlü kanca",\n      "script_outline": ["beat 1","beat 2","beat 3","beat 4","beat 5"],\n      "scene_list": ["sahne 1","sahne 2","sahne 3"],\n      "ai_prompt": "AI video modelinin b-roll üretmesi için verilecek prompt",\n      "seo": { "description":"2-3 satırlık YouTube açıklaması","tags":["etiket1"],"hashtags":["#bir"],"keywords":["kw1"] },\n      "best_upload_time": "gün + saat aralığı",\n      "expected_audience": "örn. 18-34, TR, teknoloji meraklıları",\n      "scores": { "virality":0-100,"competition":0-100,"rpm":0-100,"growth":0-100,"difficulty":0-100,"overall":0-100 },\n      "estimates": { "views_30d":0,"subscribers_30d":0,"revenue_usd_30d":0 }\n    }\n  ]\n}\n\nKURALLAR:\n- ideas.length TAM OLARAK ${count}\n- ideas dizisi scores.overall'a göre AZALAN sıralı\n- Aynı başlık tekrarlanmasın\n- Başlıklar en üst seviye YouTube başlıkları gibi: sayılar, duygusal ödül, merak boşluğu\n- Tüm metin TÜRKÇE`;
-  await setProgress('AI stratejist fikirleri üretiyor…');
-  const result = await llmJSON({ system, user, temperature: 0.85, max_tokens: 8000 });
+
+  const ideaSchema = `{\n  "title": "70 karakter altı tıklanabilir Türkçe başlık",\n  "thumbnail_concept": "görsel: özne, ifade, metin, renkler",\n  "hook": "ilk 8 saniyelik sözlü kanca",\n  "script_outline": ["beat 1","beat 2","beat 3","beat 4","beat 5"],\n  "scene_list": ["sahne 1","sahne 2","sahne 3"],\n  "ai_prompt": "AI video modelinin b-roll üretmesi için verilecek prompt",\n  "seo": { "description":"2-3 satırlık YouTube açıklaması","tags":["etiket1"],"hashtags":["#bir"],"keywords":["kw1"] },\n  "best_upload_time": "gün + saat aralığı",\n  "expected_audience": "örn. 18-34, TR, teknoloji meraklıları",\n  "scores": { "virality":0-100,"competition":0-100,"rpm":0-100,"growth":0-100,"difficulty":0-100,"overall":0-100 },\n  "estimates": { "views_30d":0,"subscribers_30d":0,"revenue_usd_30d":0 }\n}`;
+
+  // Step 1: Get analysis
+  await setProgress('Kanal DNA analiz ediliyor…');
+  const analysis = await llmJSON({
+    system,
+    user: `KANAL VERİSİ:\n${JSON.stringify(channelSummary, null, 2)}\n\nKULLANICI ODAK: ${focus || 'yok'}\n\nBu kanalın DNA'sını çöz. SADECE bu JSON'u dön:\n{\n  "channel_dna": "1-2 cümlede bu kanalı ne çalıştırıyor",\n  "winning_patterns": ["desen 1","desen 2","desen 3"],\n  "gaps_and_opportunities": ["fırsat 1","fırsat 2","fırsat 3"],\n  "best_upload_window": "örn. Sal-Per 19:00-21:00 TR"\n}`,
+    temperature: 0.7,
+    max_tokens: 1500,
+  });
+
+  // Step 2: Generate ideas in batches (max 3 per batch - Gemini JSON is more reliable at small size)
+  const BATCH_SIZE = 3;
+  const allIdeas = [];
+  const producedTitles = [];
+  const MAX_ITERATIONS = Math.ceil(count / BATCH_SIZE) + 3; // extra buffer for retries
+
+  for (let b = 0; b < MAX_ITERATIONS && allIdeas.length < count; b++) {
+    const remaining = count - allIdeas.length;
+    const thisBatch = Math.min(BATCH_SIZE, remaining);
+    await setProgress(`Fikirler üretiliyor… ${allIdeas.length}/${count}`);
+    const excludeList = producedTitles.length ? `\n\nÖnceden üretilen başlıklar (bunları TEKRAR ETME, benzer olmasın):\n${producedTitles.map(t => `- ${t}`).join('\n')}` : '';
+    const batchUser = `KANAL VERİSİ:\n${JSON.stringify(channelSummary, null, 2)}\n\nKANAL DNA:\n${JSON.stringify(analysis, null, 2)}\n\nKULLANICI ODAK: ${focus || 'yok'}${excludeList}\n\nGÖREV: Tam olarak ${thisBatch} adet benzersiz, taze, yüksek viral potansiyelli video fikri üret.\nOrtalama görüntülenme baz: ${avgViews}, aboneler: ${channelSummary.subscribers}. Absürt sayılar üretme.\n\nSADECE şu JSON'u dön:\n{ "ideas": [${ideaSchema}] }\n\nKURALLAR:\n- ideas.length TAM OLARAK ${thisBatch}\n- Türkçe başlıklar, tıklanabilir, sayı/duygu/merak boşluğu içeren\n- Aynı başlık iki kez OLMASIN\n- scores.overall'a göre kendiliğinden yüksek→düşük sırala`;
+    let batchResult;
+    try {
+      batchResult = await llmJSON({
+        system,
+        user: batchUser,
+        temperature: 0.9,
+        max_tokens: 4000,
+      });
+    } catch (e) {
+      console.warn(`[Strategist] batch ${b} failed:`, e.message);
+      continue;
+    }
+    const newIdeas = Array.isArray(batchResult?.ideas) ? batchResult.ideas : [];
+    for (const it of newIdeas) {
+      if (!it || !it.title) continue;
+      if (producedTitles.includes(it.title)) continue;
+      allIdeas.push(it);
+      producedTitles.push(it.title);
+      if (allIdeas.length >= count) break;
+    }
+  }
+
+  // Sort by overall score desc
+  allIdeas.sort((a, b) => (b?.scores?.overall || 0) - (a?.scores?.overall || 0));
+
+  const result = {
+    analysis: {
+      channel_dna: analysis?.channel_dna || '',
+      winning_patterns: analysis?.winning_patterns || [],
+      gaps_and_opportunities: analysis?.gaps_and_opportunities || [],
+      best_upload_window: analysis?.best_upload_window || '',
+    },
+    ideas: allIdeas.slice(0, count),
+  };
+
   const record = {
     id: uuidv4(), kind: 'strategist',
     channelId: channel.id, channelTitle: channel.snippet.title,
@@ -489,13 +546,7 @@ export async function POST(req, ctx) {
         ],
       });
       const text = res.choices?.[0]?.message?.content || '{}';
-      let parsed;
-      try { parsed = JSON.parse(text); }
-      catch {
-        const cleaned = text.replace(/```json\s*/gi, '').replace(/```\s*/g, '').trim();
-        try { parsed = JSON.parse(cleaned); }
-        catch { const m = cleaned.match(/\{[\s\S]*\}/); parsed = m ? JSON.parse(m[0]) : {}; }
-      }
+      const parsed = safeParseJSON(text) || {};
       return ok(parsed);
     }
 

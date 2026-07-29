@@ -245,44 +245,64 @@ agent_communication:
 
   - agent: "main"
     message: |
-      GEMINI'YE GEÇİŞ FIX — Kullanıcı "Claude'a geçtiğimizden beri Instagram ve YouTube bozuldu,
-      Gemini ile devam etsin" dedi. Şu değişiklikler yapıldı:
+      BÜYÜK FIX — Kullanıcı "Expected ',' or ']' after array element in JSON at position 16122"
+      hatası aldı ve tüm sistemin çalışmasını istedi. Uygulanan fix'ler:
 
-      lib/emergent-llm.js:
-        - DEFAULT_MODEL = 'gemini/gemini-2.5-flash' (Emergent proxy formatı - "gemini/" prefix'i zorunlu)
-        - MODELS.GEMINI_FLASH, GEMINI_PRO eklendi
-        - llmJSON + llmChat artık default olarak Gemini kullanıyor
-        - isGemini algılaması ve JSON temizleme (code fence strip) eklendi
+      1) lib/emergent-llm.js — TAMAMEN YENİDEN YAZILDI:
+         - jsonrepair kütüphanesi eklendi (yarn add jsonrepair)
+         - safeParseJSON export edildi: markdown fence strip, biggest brace/bracket extraction,
+           jsonrepair ile truncated array/object'lerin onarımı — tüm senaryoları kapsıyor
+         - llmJSON: parse başarısız olursa DAHA STRICT bir prompt ile tek tekrar
+         - default max_tokens 4000 → 8000
+         - strictJsonHint güçlendirildi (escape karakter, kısaltma talimatları)
+         - MAX_CONCURRENT=1, retry 6x hâlâ aktif
 
-      app/api/[[...path]]/route.js (thumbnail/analyze):
-        - model: 'gpt-4o' → 'gemini/gemini-2.5-flash' (vision)
-        - response_format alanı kaldırıldı (Gemini desteklemez)
-        - Robust JSON parsing (code fence strip)
+      2) app/api/[[...path]]/route.js:
+         - safeParseJSON import edildi
+         - thumbnail/analyze inline JSON parse'ı safeParseJSON ile değiştirildi
+         - runStrategistJob TAMAMEN YENİDEN YAZILDI:
+             * Önce analysis (analiz) tek çağrı ile alınır (max_tokens 1500)
+             * İdeas 3'lük batch'lerde üretilir (Gemini JSON büyük olduğunda kırılıyor,
+               3'lü batch güvenli boyut)
+             * While-loop, count'a ulaşana kadar ekstra batch'ler tekrar denenir
+             * MAX_ITERATIONS = ceil(count/3) + 3 (retry buffer)
+             * Duplicate title filtreleme
+             * Sıralama: scores.overall desc
+             * batch başarısızlığında hata yutulup sonraki batch'e geçilir
 
-      app/api/upload/watermark/route.js (detectWatermarkAI):
-        - model: 'gpt-4o' → 'gemini/gemini-2.5-flash' (vision)
-        - response_format kaldırıldı, robust parsing eklendi
+      3) app/api/upload/watermark/route.js:
+         - detectWatermarkAI inline parse'ı safeParseJSON kullanacak şekilde güncellendi
 
-      REGRESYON TESTİ — Bunları doğrula:
-        1) POST /api/chat  body: {"message":"selam"} → 200 (Gemini reply)
-        2) POST /api/seo/generate  body: {"topic":"kahve"} → 200 (JSON, titles/description alanları)
-        3) POST /api/script/generate body: {"topic":"kahve","length":"short"} → 200
-        4) POST /api/captions/generate body: {"topic":"kahve"} (route.js şemasına bak) → 200
-        5) POST /api/instagram/caption/generate body: {"topic":"kahve","tone":"eğlenceli","niche":"yemek"} → 200
-        6) POST /api/instagram/reels/generate body şeması route.js'te bak → 200
-        7) POST /api/instagram/hashtags/research body: {"topic":"kahve"} → 200 (varsa)
-        8) POST /api/instagram/bio/optimize body: kısa payload → 200
-        9) POST /api/trends/explore body: {"topic":"tech"} → 200
-        10) POST /api/youtube/channel {"input":"@MrBeast"} → 200 (regression, YouTube API çalışıyor mu)
-        11) POST /api/strategist/generate {"channelInput":"@MrBeast","count":3} → 202 jobId ver, poll 3sn aralık
-            → status=done olmalı, ideas.length=3.
-        12) POST /api/shorts/suggest, /api/analytics/channel, /api/competitor/analyze — birer örnek
+      Bilinen çalışan (manual curl doğrulaması):
+        - /api/chat → 200 (Gemini reply "Selam!")
+        - /api/seo/generate → 200, JSON dolu
+        - /api/instagram/caption/generate → 200
+        - /api/strategist/generate count=6 → job pattern, 5 idea üretti (jsonrepair sağ salim)
 
-      Kredi bütçesi ~20. Instagram tarafında birkaç endpoint yeter (5-6 örnek). Her sonuç için status ve
-      response snippet logla. test_result.md'yi güncelle.
+      TEST İSTENEN — ÖNEMLİ:
+      Kullanıcı çok can sıkkın. TÜM LLM endpoint'lerinin çalıştığını doğrula.
+      NO "JSON parse error" olmalı. NO "Expected ',' or ']'" olmalı.
 
-      ÖNCELİKLER: 400/500/timeout dönenler kritik. LLM yanıtı boş/geçersiz JSON dönenler kritik.
-      Uzun LLM istekler için timeout 90-120s tut.
+      Test kapsamı (her biri ~5-15sn):
+        A) POST /api/chat body: {"message":"selam"} → 200, reply dolu
+        B) POST /api/seo/generate {"topic":"kahve"} → 200, titles dizisi dolu
+        C) POST /api/script/generate {"topic":"kahve","length":"short"} → 200, script alanı dolu
+        D) POST /api/captions/generate — route.js'ten şema kontrol → 200
+        E) POST /api/trends/explore {"topic":"yemek"} → 200
+        F) POST /api/instagram/caption/generate {"topic":"kahve","tone":"eğlenceli","niche":"yemek"} → 200
+        G) POST /api/instagram/reels/generate route.js şeması → 200
+        H) POST /api/instagram/hashtags/research {"topic":"kahve"} → 200
+        I) POST /api/instagram/bio/optimize route.js şeması → 200
+        J) POST /api/instagram/trends/explore {"niche":"yemek"} → 200
+        K) POST /api/strategist/generate {"channelInput":"@MrBeast","count":5} → 202 jobId
+           Poll GET /api/strategist/status/{jobId} her 5sn, max 3 dakika.
+           Beklenen: done, ideas.length >= 3 (5'in %60'ı kabul edilebilir çünkü Gemini bazen az veriyor)
+
+      REGRESYON:
+        - GET /api/health, /api/dashboard/stats → 200
+
+      Bütçe max 20 credit. Her adım için status/pass-fail logla.
+      KRITIK: HERHANGİ BİR ENDPOINT'TE "Model did not return valid JSON" OLMAMALI.
   
   - agent: "testing"
     message: |

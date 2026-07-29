@@ -3,6 +3,7 @@ import { spawn } from 'child_process';
 import fs from 'fs';
 import path from 'path';
 import { v4 as uuidv4 } from 'uuid';
+import { safeParseJSON } from '@/lib/emergent-llm';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -44,11 +45,7 @@ async function detectWatermarkAI(imageBase64Jpeg) {
   });
   const data = await res.json();
   const text = data.choices?.[0]?.message?.content || '{}';
-  try { return JSON.parse(text); } catch {
-    const cleaned = text.replace(/```json\s*/gi, '').replace(/```\s*/g, '').trim();
-    try { return JSON.parse(cleaned); } catch {}
-    const m = cleaned.match(/\{[\s\S]*\}/); return m ? JSON.parse(m[0]) : { found: false };
-  }
+  return safeParseJSON(text) || { found: false };
 }
 
 export async function POST(req) {

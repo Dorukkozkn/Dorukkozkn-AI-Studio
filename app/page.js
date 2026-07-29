@@ -69,6 +69,7 @@ const NAV_IG = [
     { key: 'ig_chat', label: 'AI Asistan', icon: Bot, badge: 'YENİ' },
   ]},
   { group: 'Üretim', items: [
+    { key: 'ig_discover', label: 'İçerik Bulma', icon: Flame, badge: 'VIRAL' },
     { key: 'ig_reels', label: 'Reels Fikir', icon: Scissors, badge: 'PRO' },
     { key: 'ig_caption', label: 'Caption Yazarı', icon: PenTool },
     { key: 'ig_carousel', label: 'Carousel Üretici', icon: GalleryHorizontal },
@@ -1942,6 +1943,297 @@ function IgHomePage({ setActive }) {
   );
 }
 
+function IgDiscoverPage() {
+  const CATEGORIES = [
+    { key: 'food', label: 'Yemek', emoji: '🍔', color: 'from-orange-500 to-red-500' },
+    { key: 'fashion', label: 'Moda', emoji: '👗', color: 'from-pink-500 to-fuchsia-600' },
+    { key: 'fitness', label: 'Fitness', emoji: '💪', color: 'from-emerald-500 to-teal-600' },
+    { key: 'tech', label: 'Teknoloji', emoji: '💻', color: 'from-blue-500 to-indigo-600' },
+    { key: 'travel', label: 'Seyahat', emoji: '✈️', color: 'from-sky-500 to-cyan-600' },
+    { key: 'beauty', label: 'Güzellik', emoji: '💄', color: 'from-rose-500 to-pink-600' },
+    { key: 'business', label: 'İş & Girişim', emoji: '💼', color: 'from-slate-600 to-slate-800' },
+    { key: 'education', label: 'Eğitim', emoji: '📚', color: 'from-amber-500 to-orange-600' },
+    { key: 'entertainment', label: 'Eğlence', emoji: '🎬', color: 'from-purple-500 to-fuchsia-600' },
+    { key: 'home', label: 'Ev & Dekor', emoji: '🏠', color: 'from-teal-500 to-emerald-600' },
+    { key: 'auto', label: 'Otomobil', emoji: '🚗', color: 'from-red-500 to-orange-600' },
+    { key: 'health', label: 'Sağlık', emoji: '🏥', color: 'from-green-500 to-emerald-600' },
+    { key: 'finance', label: 'Finans', emoji: '💰', color: 'from-yellow-500 to-amber-600' },
+    { key: 'art', label: 'Sanat', emoji: '🎨', color: 'from-violet-500 to-purple-600' },
+    { key: 'parenting', label: 'Ebeveynlik', emoji: '👶', color: 'from-pink-400 to-rose-500' },
+    { key: 'pets', label: 'Evcil Hayvan', emoji: '🐕', color: 'from-amber-400 to-orange-500' },
+    { key: 'sports', label: 'Spor', emoji: '⚽', color: 'from-blue-600 to-indigo-700' },
+    { key: 'gaming', label: 'Oyun', emoji: '🎮', color: 'from-fuchsia-600 to-purple-700' },
+    { key: 'music', label: 'Müzik', emoji: '🎵', color: 'from-indigo-500 to-purple-600' },
+    { key: 'other', label: 'Diğer / Özel', emoji: '✨', color: 'from-gray-500 to-slate-600' },
+  ];
+  const [category, setCategory] = useState(null);
+  const [subtopic, setSubtopic] = useState('');
+  const [contentType, setContentType] = useState('all');
+  const [count, setCount] = useState(12);
+  const [loading, setLoading] = useState(false);
+  const [result, setResult] = useState(null);
+  const [saveTarget, setSaveTarget] = useState(null);
+  const [saving, setSaving] = useState(false);
+
+  async function discover() {
+    if (!category) return toast.error('Kategori seç');
+    setLoading(true);
+    setResult(null);
+    try {
+      const catLabel = CATEGORIES.find(c => c.key === category)?.label || category;
+      const d = await api('instagram/discover/content', {
+        category: catLabel,
+        subtopic: subtopic.trim(),
+        contentType,
+        count: Number(count),
+      });
+      setResult(d);
+      toast.success(`${d.content_ideas?.length || 0} viral fikir bulundu`);
+    } catch (e) { toast.error(e.message); } finally { setLoading(false); }
+  }
+
+  async function saveToFavorites(idea) {
+    setSaving(idea.rank);
+    try {
+      await api('favorites', {
+        title: idea.title,
+        kind: 'ig_discover',
+        payload: idea,
+        createdAt: new Date().toISOString(),
+      });
+      toast.success('Favorilere kaydedildi');
+    } catch (e) { toast.error(e.message); } finally { setSaving(null); }
+  }
+
+  const activeCategory = CATEGORIES.find(c => c.key === category);
+
+  return (
+    <div>
+      <PageHeader
+        title="Viral İçerik Bulma"
+        subtitle="Kategori seç, konuyu yaz → internette gerçekten öne çıkacak Instagram içerik fikirleri"
+        icon={Flame}
+        actions={<Badge className="bg-gradient-to-r from-fuchsia-600 to-orange-500 text-white hover:opacity-90">Instagram · Viral Research</Badge>}
+      />
+
+      {/* Category Grid */}
+      <div className="mb-5">
+        <div className="text-[12.5px] font-semibold text-muted-foreground uppercase tracking-wide mb-2.5">1. Kategori seç</div>
+        <div className="grid grid-cols-5 gap-2.5">
+          {CATEGORIES.map(c => (
+            <button
+              key={c.key}
+              onClick={() => setCategory(c.key)}
+              className={`group relative rounded-xl border-2 p-3 text-left transition-all overflow-hidden ${category === c.key ? 'border-fuchsia-500 shadow-md scale-[1.02]' : 'border-border hover:border-foreground/30'}`}
+            >
+              <div className={`inline-flex h-9 w-9 rounded-lg bg-gradient-to-br ${c.color} items-center justify-center text-[18px] mb-1.5`}>
+                {c.emoji}
+              </div>
+              <div className="text-[13px] font-semibold">{c.label}</div>
+              {category === c.key && (
+                <div className="absolute top-1.5 right-1.5 h-5 w-5 rounded-full bg-fuchsia-500 text-white flex items-center justify-center">
+                  <Check className="h-3 w-3" strokeWidth={3} />
+                </div>
+              )}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Subtopic + Filters */}
+      {category && (
+        <Card className="border-border mb-5">
+          <CardContent className="p-4 space-y-3">
+            <div className="text-[12.5px] font-semibold text-muted-foreground uppercase tracking-wide">2. Konuyu belirt</div>
+            <div className="flex items-center gap-2">
+              <div className={`inline-flex h-11 w-11 rounded-lg bg-gradient-to-br ${activeCategory?.color} items-center justify-center text-[20px] shrink-0`}>{activeCategory?.emoji}</div>
+              <Input
+                placeholder={`örn: ${category === 'food' ? 'kebap, künefe, döner' : category === 'fitness' ? 'karın kası, protein tarifi' : category === 'fashion' ? 'sokak stili, denim' : 'spesifik konu (opsiyonel, boş bırakırsan genel kategori)'}`}
+                value={subtopic}
+                onChange={(e) => setSubtopic(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && discover()}
+                className="h-11 flex-1"
+              />
+              <Select value={contentType} onValueChange={setContentType}>
+                <SelectTrigger className="h-11 w-[130px]"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Tümü</SelectItem>
+                  <SelectItem value="reels">Reels</SelectItem>
+                  <SelectItem value="carousel">Carousel</SelectItem>
+                  <SelectItem value="photo">Fotoğraf</SelectItem>
+                </SelectContent>
+              </Select>
+              <Select value={String(count)} onValueChange={(v) => setCount(Number(v))}>
+                <SelectTrigger className="h-11 w-[100px]"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="6">6 fikir</SelectItem>
+                  <SelectItem value="12">12 fikir</SelectItem>
+                  <SelectItem value="20">20 fikir</SelectItem>
+                  <SelectItem value="30">30 fikir</SelectItem>
+                </SelectContent>
+              </Select>
+              <Button
+                onClick={discover}
+                disabled={loading}
+                className="h-11 px-6 bg-gradient-to-r from-fuchsia-600 via-pink-600 to-orange-500 text-white hover:opacity-90 font-semibold"
+              >
+                {loading ? <><Loader2 className="h-4 w-4 animate-spin mr-2" />Araştırılıyor...</> : <><Flame className="h-4 w-4 mr-2" />Viral Fikir Bul</>}
+              </Button>
+            </div>
+            <div className="text-[11px] text-muted-foreground">💡 Konu ne kadar spesifik olursa fikirler o kadar hedefli olur. Örn: "kebap" yerine "Adana kebabı yapımı" daha iyi sonuç verir.</div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Loading state */}
+      {loading && (
+        <div className="grid grid-cols-2 gap-4">
+          {[...Array(4)].map((_, i) => (
+            <Card key={i} className="border-border animate-pulse">
+              <CardHeader><div className="h-4 bg-muted rounded w-3/4"></div><div className="h-3 bg-muted rounded w-1/2 mt-2"></div></CardHeader>
+              <CardContent className="space-y-2">
+                <div className="h-3 bg-muted rounded"></div>
+                <div className="h-3 bg-muted rounded w-5/6"></div>
+                <div className="h-3 bg-muted rounded w-4/6"></div>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      )}
+
+      {/* Results */}
+      {result && !loading && (
+        <div className="space-y-5">
+          {/* Category insight */}
+          {result.category_insight && (
+            <Card className="border-fuchsia-200 bg-gradient-to-r from-fuchsia-50/60 via-pink-50/40 to-orange-50/40">
+              <CardContent className="p-4">
+                <div className="flex items-start gap-3">
+                  <div className="h-9 w-9 rounded-lg bg-white flex items-center justify-center shrink-0"><Sparkles className="h-4 w-4 text-fuchsia-600" /></div>
+                  <div className="flex-1">
+                    <div className="text-[11px] uppercase font-semibold text-fuchsia-700 mb-1">Sektör İç Görüsü</div>
+                    <div className="text-[13.5px]">{result.category_insight}</div>
+                    {result.top_viral_formats?.length > 0 && (
+                      <div className="mt-3">
+                        <div className="text-[11px] uppercase font-semibold text-muted-foreground mb-1.5">Şu An Patlayan Formatlar</div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {result.top_viral_formats.map((f, i) => (
+                            <Badge key={i} className="bg-white text-fuchsia-700 border border-fuchsia-200 hover:bg-white text-[11px]">🔥 {f}</Badge>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
+          {/* Ideas grid */}
+          <div className="grid grid-cols-2 gap-4">
+            {(result.content_ideas || []).map((idea, i) => (
+              <Card key={i} className="border-border relative overflow-hidden hover:shadow-lg transition-shadow">
+                <div className="absolute top-0 left-0 w-1 h-full bg-gradient-to-b from-fuchsia-500 to-orange-500" />
+                <CardHeader className="pb-3 pl-5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-1.5 mb-1.5 flex-wrap">
+                        <Badge variant="outline" className="text-[10px]">#{idea.rank || i + 1}</Badge>
+                        <Badge className="bg-fuchsia-600 hover:bg-fuchsia-600 text-white text-[10px]">🔥 {idea.virality_score}</Badge>
+                        <Badge className="bg-slate-800 hover:bg-slate-800 text-white text-[10px]">{idea.content_type}</Badge>
+                        <Badge variant="outline" className="text-[10px]">{idea.difficulty}</Badge>
+                      </div>
+                      <CardTitle className="text-[15px] leading-tight">{idea.title}</CardTitle>
+                      <div className="text-[11.5px] text-fuchsia-700 font-semibold mt-1">📼 {idea.viral_format}</div>
+                    </div>
+                    <div className="flex flex-col gap-1 shrink-0">
+                      <Button size="sm" variant="ghost" className="h-7 w-7 p-0" onClick={() => saveToFavorites(idea)} disabled={saving === idea.rank}>
+                        {saving === idea.rank ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Star className="h-3.5 w-3.5" />}
+                      </Button>
+                      <CopyBtn text={`${idea.title}\n\n${idea.hook_first_3sec}\n\n${idea.concept}\n\nCaption: ${idea.caption_hint}\n\n${(idea.hashtag_pack || []).join(' ')}`} label="" />
+                    </div>
+                  </div>
+                </CardHeader>
+                <CardContent className="pl-5 space-y-2.5 text-[12.5px]">
+                  <div className="p-2.5 rounded-lg bg-gradient-to-r from-fuchsia-50 to-pink-50 border border-fuchsia-100">
+                    <div className="text-[10px] uppercase font-bold text-fuchsia-700 mb-0.5">🎯 Kanca (İlk 3sn)</div>
+                    <div className="font-semibold text-[13px]">"{idea.hook_first_3sec}"</div>
+                  </div>
+                  <div>
+                    <div className="text-[10px] uppercase font-semibold text-muted-foreground mb-0.5">Konsept</div>
+                    <div>{idea.concept}</div>
+                  </div>
+                  {idea.shot_list?.length > 0 && (
+                    <div>
+                      <div className="text-[10px] uppercase font-semibold text-muted-foreground mb-0.5">Çekim Listesi</div>
+                      <ol className="space-y-0.5 pl-4 list-decimal">
+                        {idea.shot_list.map((s, idx) => <li key={idx} className="text-[12px]">{s}</li>)}
+                      </ol>
+                    </div>
+                  )}
+                  <div className="grid grid-cols-2 gap-2 text-[11.5px]">
+                    <div className="p-2 rounded bg-muted/40"><b>Ekran yazısı:</b> {idea.text_overlay}</div>
+                    <div className="p-2 rounded bg-muted/40"><b>Ses:</b> {idea.audio_style}</div>
+                  </div>
+                  <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200">
+                    <div className="text-[10px] uppercase font-bold text-amber-700 mb-0.5">💡 Neden Şimdi Viral Olur</div>
+                    <div className="text-[12px]">{idea.why_viral_now}</div>
+                    {idea.similar_viral_examples?.length > 0 && (
+                      <div className="text-[11px] text-muted-foreground mt-1"><b>Referans:</b> {idea.similar_viral_examples.join(' · ')}</div>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-4 gap-1.5 text-center text-[10.5px]">
+                    <div className="p-1.5 rounded bg-emerald-50 border border-emerald-100"><div className="font-bold text-emerald-700">{idea.estimated_reach}</div><div className="text-muted-foreground text-[9.5px]">Erişim</div></div>
+                    <div className="p-1.5 rounded bg-blue-50 border border-blue-100"><div className="font-bold text-blue-700">{idea.save_rate_estimate}</div><div className="text-muted-foreground text-[9.5px]">Kaydetme</div></div>
+                    <div className="p-1.5 rounded bg-purple-50 border border-purple-100"><div className="font-bold text-purple-700">{idea.share_rate_estimate}</div><div className="text-muted-foreground text-[9.5px]">Paylaşım</div></div>
+                    <div className="p-1.5 rounded bg-orange-50 border border-orange-100"><div className="font-bold text-orange-700">{idea.production_time_minutes}dk</div><div className="text-muted-foreground text-[9.5px]">Yapım</div></div>
+                  </div>
+                  <div className="text-[11.5px] text-muted-foreground border-t border-border pt-2"><b>Kitle:</b> {idea.target_audience}</div>
+                  {idea.caption_hint && (
+                    <div className="p-2 rounded bg-muted/30 text-[12px] italic">"{idea.caption_hint}"</div>
+                  )}
+                  <div className="flex flex-wrap gap-1 pt-1">
+                    {(idea.hashtag_pack || []).map((h, idx) => <Badge key={idx} variant="secondary" className="text-[10px]">{h}</Badge>)}
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+
+          {/* Avoid + Tips */}
+          <div className="grid grid-cols-2 gap-4">
+            {result.trending_angles_to_avoid?.length > 0 && (
+              <Card className="border-red-200 bg-red-50/40">
+                <CardHeader className="pb-2"><CardTitle className="text-[14px]">⛔ Artık İşlemiyor</CardTitle><CardDescription className="text-[11.5px]">Bu formatlardan kaçın</CardDescription></CardHeader>
+                <CardContent className="text-[12.5px] space-y-1">
+                  {result.trending_angles_to_avoid.map((a, i) => <div key={i}>· {a}</div>)}
+                </CardContent>
+              </Card>
+            )}
+            {result.creator_tips?.length > 0 && (
+              <Card className="border-emerald-200 bg-emerald-50/40">
+                <CardHeader className="pb-2"><CardTitle className="text-[14px]">🎬 Çekim İpuçları</CardTitle></CardHeader>
+                <CardContent className="text-[12.5px] space-y-1">
+                  {result.creator_tips.map((t, i) => <div key={i}>· {t}</div>)}
+                </CardContent>
+              </Card>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Initial empty state */}
+      {!category && !loading && (
+        <EmptyState
+          title="Yukarıdan bir kategori seç"
+          subtitle="Kategori seçtikten sonra konu girip viral içerik önerilerini alacaksın"
+          icon={Flame}
+        />
+      )}
+    </div>
+  );
+}
+
 function IgReelsPage() {
   const [niche, setNiche] = useState('');
   const [audience, setAudience] = useState('');
@@ -2580,6 +2872,7 @@ function App() {
       switch (active) {
         case 'ig_home': return <IgHomePage setActive={setActive} />;
         case 'ig_chat': return <IgChatPage />;
+        case 'ig_discover': return <IgDiscoverPage />;
         case 'ig_reels': return <IgReelsPage />;
         case 'ig_caption': return <IgCaptionPage />;
         case 'ig_carousel': return <IgCarouselPage />;

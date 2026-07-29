@@ -774,6 +774,65 @@ export async function POST(req, ctx) {
       return ok({ session_id: sid, reply, messages: history });
     }
 
+    /* ---- IG Viral Content Discovery ---- */
+    if (path === 'instagram/discover/content') {
+      const { category, subtopic = '', contentType = 'all', count = 12 } = body;
+      if (!category) return err('Kategori gerekli', 400);
+      const result = await llmJSON({
+        system: `Sen Instagram viral içerik araştırmacısısın. Türkiye ve global Instagram Explore/Reels'de son 6-12 ayda GERÇEKTEN patlamış format, açı, hook ve konseptleri biliyorsun. Milyonlarca izlenme almış içerik arketipleri, viral audio pattern'leri, yükselen mikro-trendler senin uzmanlık alanın. Verdiğin her fikir GERÇEK viral örneklere dayanmalı — hayal ürünü değil, kanıtlanmış format olmalı. SADECE JSON, TÜRKÇE.`,
+        user: `KATEGORİ: ${category}
+ALT KONU: ${subtopic || 'genel'}
+İÇERİK TİPİ: ${contentType} (reels/carousel/photo/all)
+BÖLGE: Türkiye + global viral
+
+GÖREV: "${subtopic || category}" konusunda Instagram'da GERÇEKTEN patlayacak/öne çıkacak ${count} adet viral içerik fikri üret.
+
+KURALLAR:
+1. Her fikir GERÇEK bir viral format/pattern'e referans vermeli (örn: "POV kancası", "before-after transition", "1 dakika testi", "yanlış anlaşılan gerçekler", "kimse söylemiyor ama...", "shocking reveal", vs.)
+2. Konu bazlı gerçek ilgi noktalarını hedefle (örn kebap için: gizli malzemeler, ustaların sırları, en pahalı vs ucuz, yanlış bilinen tarifler, tarihsel kökeni, farklı ülkelerdeki versiyonları, tepki videoları, kör tadım testleri)
+3. Explore Feed'e girmeye uygun (yüksek save + share potansiyeli)
+4. Türk izleyicinin gerçekten tıklayacağı psikoloji: merak, otorite, mit yıkma, "keşfetmek istediği"
+
+JSON şeması:
+{
+  "category_insight": "bu kategoride şu an neyin çalıştığına dair 2 cümlelik durum",
+  "top_viral_formats": ["bu kategoride şu an patlayan 5 format ismi (örn: 'faceless narrated tips', 'POV first-person cook')"],
+  "content_ideas": [
+    {
+      "rank": 1,
+      "title": "içerik başlığı — 60 karakterin altında, tıklanabilir",
+      "viral_format": "hangi kanıtlanmış format kullanılıyor (örn: 'Before-After Reveal')",
+      "content_type": "reels/carousel/photo",
+      "hook_first_3sec": "ilk 3 saniyede söylenecek/gösterilecek TAM ifade",
+      "concept": "içeriğin ne anlatacağı — 2-3 cümle",
+      "shot_list": ["sahne 1","sahne 2","sahne 3","sahne 4"],
+      "text_overlay": "ekranda büyük gözükecek yazı",
+      "audio_style": "trending audio türü (örn: 'yavaşlatılmış vurucu track', 'ASMR yemek sesi')",
+      "why_viral_now": "NEDEN şu an bu içerik viral olur — spesifik pattern referansı",
+      "similar_viral_examples": ["kategori benzeri patlayan içerik referansı 1","referans 2"],
+      "estimated_reach": "10K-100K / 100K-500K / 500K-1M+ / 1M+",
+      "save_rate_estimate": "yüksek/orta/düşük",
+      "share_rate_estimate": "yüksek/orta/düşük",
+      "caption_hint": "post açıklaması ipucu (soru ile bitir)",
+      "hashtag_pack": ["#hashtag1","#hashtag2","#hashtag3","#hashtag4","#hashtag5"],
+      "target_audience": "kim izler ve neden",
+      "difficulty": "kolay/orta/zor",
+      "production_time_minutes": number,
+      "virality_score": 0-100
+    }
+  ],
+  "trending_angles_to_avoid": ["artık ölmüş 2-3 format (yapma)"],
+  "creator_tips": ["bu konuda çekim yaparken ${count>=8?'3':'2'} spesifik ipucu"]
+}
+
+content_ideas TAM ${count} adet. virality_score'a göre AZALAN sıralı. Her fikir kesinlikle özgün ve tekrarsız.`,
+        temperature: 0.85, max_tokens: 8000,
+      });
+      const database = await db();
+      if (database) await database.collection('history').insertOne({ id: uuidv4(), kind: 'ig_discover', category, subtopic, contentType, count, result, createdAt: new Date().toISOString() });
+      return ok(result);
+    }
+
     /* ---- IG Clients CRUD (POST create/update) ---- */
     if (path === 'instagram/clients') {
       const { id, name, handle, niche, monthlyFee, startDate, deliverables, notes, status = 'active' } = body;

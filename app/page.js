@@ -30,7 +30,7 @@ import { Dialog, DialogContent } from '@/components/ui/dialog';
 const NAV_YT = [
   { group: 'Ana', items: [
     { key: 'home', label: 'Ana Sayfa', icon: Home },
-    { key: 'chat', label: 'AI Asistan', icon: Bot, badge: 'YENİ' },
+    { key: 'chat', label: 'Clavis AI', icon: Bot, badge: 'YENİ' },
   ]},
   { group: 'Üretim', items: [
     { key: 'ideas', label: 'İçerik Stratejisti', icon: Lightbulb, badge: 'PRO' },
@@ -66,7 +66,7 @@ const NAV_YT = [
 const NAV_IG = [
   { group: 'Ana', items: [
     { key: 'ig_home', label: 'Ana Sayfa', icon: Home },
-    { key: 'ig_chat', label: 'AI Asistan', icon: Bot, badge: 'YENİ' },
+    { key: 'ig_chat', label: 'Clavis AI', icon: Bot, badge: 'YENİ' },
   ]},
   { group: 'Üretim', items: [
     { key: 'ig_discover', label: 'İçerik Bulma', icon: Flame, badge: 'VIRAL' },
@@ -795,7 +795,7 @@ function ChatPage({ channel }) {
   const suggestions = ['Kanalım için 20 fikir üret','Bugün hangi konuya video çeksem?','Son videomun neden az izlendiğini anlat','Türkiye\'de viral olacak 5 başlık öner'];
   return (
     <div className="flex flex-col h-[calc(100vh-56px-48px)]">
-      <PageHeader title="AI Asistan" subtitle="Kanalını bilen kişisel yardımcın" icon={Bot} />
+      <PageHeader title="Clavis AI" subtitle="Kanalını bilen kişisel yardımcın · Claude Sonnet 4.5" icon={Bot} actions={<Badge className="bg-foreground text-background">Claude 4.5</Badge>} />
       <Card className="flex-1 flex flex-col border-border overflow-hidden">
         <ScrollArea className="flex-1 p-6">
           {messages.length === 0 ? (
@@ -3224,7 +3224,7 @@ function IgChatPage() {
   useEffect(() => { scrollRef.current?.scrollTo(0, scrollRef.current.scrollHeight); }, [messages]);
   return (
     <div>
-      <PageHeader title="Instagram AI Asistan" subtitle="Reels algoritması, ajans yönetimi, growth hack — sor sor sor" icon={Bot} actions={<Badge className="bg-fuchsia-100 text-fuchsia-700 hover:bg-fuchsia-100">Instagram · Mode</Badge>}/>
+      <PageHeader title="Clavis AI · Instagram Modu" subtitle="Reels algoritması, ajans yönetimi, growth hack — Claude Sonnet 4.5" icon={Bot} actions={<Badge className="bg-gradient-to-r from-fuchsia-600 to-pink-600 text-white hover:opacity-90">Instagram · Claude 4.5</Badge>}/>
       <Card className="border-border">
         <CardContent className="p-0">
           <div ref={scrollRef} className="h-[500px] overflow-y-auto p-5 space-y-3">

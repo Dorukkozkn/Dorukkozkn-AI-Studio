@@ -265,7 +265,7 @@ export async function POST(req, ctx) {
       };
       const system = `Sen dünyanın en iyi YouTube büyüme stratejisti ve viral içerik mimarısın. Bir kanalı derinlemesine analiz eder, en iyi içeriklerini neyin viral yaptığını çözer, ve kanalın niş'ine + izleyicisine uygun TAZE ve YÜKSEK VIRAL POTANSIYELLI video fikirleri üretirsin. SADECE geçerli JSON döndür. Prose, markdown, code fences YOK. TÜM METİNLER TÜRKÇE olacak.`;
       const user = `KANAL VERİSİ:\n${JSON.stringify(channelSummary, null, 2)}\n\nKULLANICI ODAK (opsiyonel): ${focus || 'yok'}\n\nGÖREV:\nBU kanal için tam olarak ${count} adet benzersiz, tekrarsız, yüksek potansiyelli video fikri üret. En iyi başlıklardaki desenleri (kanca, duygusal tetikleyici, merak boşluğu, sayı, kontrast) çöz. Her fikir kanala doğal hissetmeli ama daha yüksek görüntülenme bölgesine itmeli.\n\nHer fikir için gerçekçi tahmin skorları (0-100 arası tam sayı, görüntülenme/abone/gelir tam sayı). Kanalın gerçek ortalama görüntülenmesi (${avgViews}) ve abone sayısı (${channelSummary.subscribers}) baz alınmalı. Absürt sayılar üretme.\n\nBu ŞEMA ile JSON dön:\n{\n  "analysis": {\n    "channel_dna": "1-2 cümlede bu kanalı ne çalıştırıyor",\n    "winning_patterns": ["desen 1","desen 2","desen 3"],\n    "gaps_and_opportunities": ["fırsat 1","fırsat 2"],\n    "best_upload_window": "örn. Sal-Per 19:00-21:00 TR"\n  },\n  "ideas": [\n    {\n      "title": "70 karakter altı tıklanabilir Türkçe başlık",\n      "thumbnail_concept": "görsel: özne, ifade, metin, renkler",\n      "hook": "ilk 8 saniyelik sözlü kanca",\n      "script_outline": ["beat 1","beat 2","beat 3","beat 4","beat 5"],\n      "scene_list": ["sahne 1","sahne 2","sahne 3"],\n      "ai_prompt": "AI video modelinin b-roll üretmesi için verilecek prompt",\n      "seo": { "description":"2-3 satırlık YouTube açıklaması","tags":["etiket1"],"hashtags":["#bir"],"keywords":["kw1"] },\n      "best_upload_time": "gün + saat aralığı",\n      "expected_audience": "örn. 18-34, TR, teknoloji meraklıları",\n      "scores": { "virality":0-100,"competition":0-100,"rpm":0-100,"growth":0-100,"difficulty":0-100,"overall":0-100 },\n      "estimates": { "views_30d":0,"subscribers_30d":0,"revenue_usd_30d":0 }\n    }\n  ]\n}\n\nKURALLAR:\n- ideas.length TAM OLARAK ${count}\n- ideas dizisi scores.overall'a göre AZALAN sıralı\n- Aynı başlık tekrarlanmasın\n- Başlıklar en üst seviye YouTube başlıkları gibi: sayılar, duygusal ödül, merak boşluğu\n- Tüm metin TÜRKÇE`;
-      const result = await llmJSON({ system, user, model: 'gpt-4o', temperature: 0.85, max_tokens: 8000 });
+      const result = await llmJSON({ system, user, temperature: 0.85, max_tokens: 8000 });
       const record = {
         id: uuidv4(), kind: 'strategist',
         channelId: channel.id, channelTitle: channel.snippet.title,
@@ -317,9 +317,9 @@ export async function POST(req, ctx) {
         const doc = await database.collection('chat_sessions').findOne({ id: sid });
         history = doc?.messages || [];
       }
-      const system = `Sen @Dorukkozkn AI, uzman bir YouTube büyüme yardımcısısın. Yaratıcının kanalını, videolarını, analitiklerini bilirsin. Kısa, öngörülü ve uygulanabilir cevaplar ver. TÜRKÇE.\n\nCONTEXT: ${JSON.stringify(context)}`;
+      const system = `Sen Clavis AI, uzman bir YouTube büyüme yardımcısısın. Yaratıcının kanalını, videolarını, analitiklerini bilirsin. Kısa, öngörülü ve uygulanabilir cevaplar ver. TÜRKÇE.\n\nCONTEXT: ${JSON.stringify(context)}`;
       history.push({ role: 'user', content: message });
-      const reply = await llmChat({ system, messages: history, model: 'gpt-4o', temperature: 0.7 });
+      const reply = await llmChat({ system, messages: history, temperature: 0.7 });
       history.push({ role: 'assistant', content: reply });
       if (database) {
         await database.collection('chat_sessions').updateOne({ id: sid }, { $set: { id: sid, messages: history, updatedAt: new Date().toISOString() } }, { upsert: true });
@@ -1211,9 +1211,9 @@ JSON:
         const doc = await database.collection('chat_sessions').findOne({ id: sid });
         history = doc?.messages || [];
       }
-      const system = `${IG_AGENCY_BRAIN}\n\nEK GÖREV: Sen @Dorukkozkn AI'nın Instagram Ajans modu. Kullanıcı ajans sahibi/creator. Instagram büyüme, reels algoritması 2025, hook copywriting, CTA optimizasyonu, ajans yönetimi, müşteri edinme, retargeting, viral trend analizi konularında uzman danışmansın.\n\nCEVAP KURALLARI:\n- Kısa, direkt, uygulanabilir\n- Klişe YOK ("umarım yardımcı olurum" gibi)\n- Sayı ver, örnek ver, framework ver\n- Uzun madde listesi yerine "bunu yap → sebebi" formatında\n- Türkçe, akıcı, otoriter ama arkadaşça\n\nCONTEXT: ${JSON.stringify(context)}`;
+      const system = `${IG_AGENCY_BRAIN}\n\nEK GÖREV: Sen Clavis AI'nın Instagram Ajans modu. Kullanıcı ajans sahibi/creator. Instagram büyüme, reels algoritması 2025, hook copywriting, CTA optimizasyonu, ajans yönetimi, müşteri edinme, retargeting, viral trend analizi konularında uzman danışmansın.\n\nCEVAP KURALLARI:\n- Kısa, direkt, uygulanabilir\n- Klişe YOK ("umarım yardımcı olurum" gibi)\n- Sayı ver, örnek ver, framework ver\n- Uzun madde listesi yerine "bunu yap → sebebi" formatında\n- Türkçe, akıcı, otoriter ama arkadaşça\n\nCONTEXT: ${JSON.stringify(context)}`;
       history.push({ role: 'user', content: message });
-      const reply = await llmChat({ system, messages: history, model: 'gpt-4o', temperature: 0.7 });
+      const reply = await llmChat({ system, messages: history, temperature: 0.7 });
       history.push({ role: 'assistant', content: reply });
       if (database) {
         await database.collection('chat_sessions').updateOne({ id: sid }, { $set: { id: sid, messages: history, platform: 'instagram', updatedAt: new Date().toISOString() } }, { upsert: true });

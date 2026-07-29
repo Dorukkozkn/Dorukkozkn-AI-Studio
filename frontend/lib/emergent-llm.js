@@ -30,7 +30,7 @@ function stripPrefix(model) {
 }
 
 // ---- Concurrency limiter (Gemini free tier has RPM limits too) ----
-const MAX_CONCURRENT = 3;
+const MAX_CONCURRENT = 2;
 let _active = 0;
 const _queue = [];
 async function acquireSlot() {
@@ -44,7 +44,25 @@ function releaseSlot() {
   if (next) next();
 }
 
-async function callWithRetry(fn, { maxAttempts = 5 } = {}) {
+// ---- Rate limiter (RPM) ----
+// Free tier Gemini = 20 req/min. Use 15 to leave headroom. Set env GEMINI_RPM to override.
+const RPM_LIMIT = Number(process.env.GEMINI_RPM || 15);
+const _reqTimestamps = [];
+async function acquireRpmSlot() {
+  const now = Date.now();
+  // Purge older than 60s
+  while (_reqTimestamps.length && now - _reqTimestamps[0] > 60_000) _reqTimestamps.shift();
+  if (_reqTimestamps.length >= RPM_LIMIT) {
+    const waitMs = 60_000 - (now - _reqTimestamps[0]) + 500;
+    // eslint-disable-next-line no-console
+    console.warn(`[Gemini] RPM limit reached (${RPM_LIMIT}). Waiting ${Math.round(waitMs / 1000)}s`);
+    await new Promise((r) => setTimeout(r, waitMs));
+    return acquireRpmSlot();
+  }
+  _reqTimestamps.push(Date.now());
+}
+
+async function callWithRetry(fn, { maxAttempts = 6 } = {}) {
   let lastErr;
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     try { return await fn(); }
@@ -60,13 +78,21 @@ async function callWithRetry(fn, { maxAttempts = 5 } = {}) {
         throw nice;
       }
 
-      const isRetryable = status === 429 || status === 500 || status === 502 || status === 503 || status === 504 ||
-        msg.includes('rate') || msg.includes('quota') || msg.includes('overloaded') || msg.includes('unavailable');
+      const isRateLimit = status === 429 || msg.includes('RESOURCE_EXHAUSTED') || msg.includes('quota') || msg.includes('rate');
+      const isRetryable = isRateLimit || status === 500 || status === 502 || status === 503 || status === 504 ||
+        msg.includes('overloaded') || msg.includes('unavailable');
+
       if (!isRetryable || attempt === maxAttempts) throw e;
-      const base = [1500, 3000, 6000, 10000, 15000][attempt - 1] || 15000;
-      await new Promise((r) => setTimeout(r, base + Math.floor(Math.random() * 800)));
+
+      // Try to parse Google's "Please retry in Xs" from the error message
+      let waitMs = 0;
+      const retryMatch = msg.match(/retry in ([\d.]+)s/i);
+      if (retryMatch) waitMs = Math.ceil(parseFloat(retryMatch[1]) * 1000) + 500;
+      if (!waitMs) waitMs = [2000, 5000, 10000, 20000, 35000, 60000][attempt - 1] || 60000;
+
       // eslint-disable-next-line no-console
-      console.warn(`[Gemini] retry ${attempt}/${maxAttempts} (${status || 'err'})`);
+      console.warn(`[Gemini] retry ${attempt}/${maxAttempts} after ${Math.round(waitMs / 1000)}s (${status || 'err'}) ${msg.slice(0, 100)}`);
+      await new Promise((r) => setTimeout(r, waitMs));
     }
   }
   throw lastErr;
@@ -74,7 +100,10 @@ async function callWithRetry(fn, { maxAttempts = 5 } = {}) {
 
 async function throttledCall(fn) {
   await acquireSlot();
-  try { return await callWithRetry(fn); }
+  try {
+    await acquireRpmSlot();
+    return await callWithRetry(fn);
+  }
   finally { releaseSlot(); }
 }
 

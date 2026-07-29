@@ -141,3 +141,217 @@ All items persist correctly in MongoDB and delete operations work as expected.
 2. Replicate insufficient credit for upscale endpoint — Billing issue, not code bug
 
 **Recommendation:** Backend is production-ready. Consider increasing gateway timeout for long-running AI endpoints (strategist, shorts) to 180+ seconds.
+
+---
+
+## LLM Retry & Concurrency Limiter Test Results
+
+**Test Date:** 2026-07-29  
+**Tester:** Testing Agent (deep_testing_backend_nextjs)  
+**Test Suite:** /app/backend_test_llm_retry.py  
+**Backend URL:** https://github-installer-5.preview.emergentagent.com/api
+
+### TEST SUMMARY: ⚠️ PARTIALLY WORKING - CRITICAL ISSUE FOUND
+
+The LLM retry and concurrency limiter fix is **PARTIALLY working** but has a **critical architectural flaw** that prevents it from fully solving the 429 concurrent_request_limit errors.
+
+### What's Working ✅
+
+1. **Retry Mechanism**: ✅ WORKING
+   - Successfully detects 429 errors
+   - Retries with exponential backoff (1s, 2.5s, 5s, 8s + jitter)
+   - Logs show: `[LLM] retry 1/4 after 1000ms (concurrent_request_limit)`
+   - Found 18 retry attempts in logs
+
+2. **Concurrency Limiter**: ✅ WORKING
+   - MAX_CONCURRENT = 2 is enforced
+   - Requests are queued when limit is reached
+   - Average queue time: 62.1s
+
+3. **Error Detection**: ✅ WORKING
+   - Correctly identifies `status === 429`
+   - Correctly identifies `error === 'concurrent_request_limit'`
+   - Correctly identifies error messages containing 'concurrent_request_limit'
+
+### What's NOT Working ❌
+
+**CRITICAL ISSUE: Slots are held during retry backoff**
+
+**The Problem:**
+```
+Current flow (BROKEN):
+1. Request A acquires slot 1
+2. Request A makes LLM call → gets 429
+3. Request A waits 1s (STILL HOLDING SLOT 1)
+4. Request A retries → gets 429 again
+5. Request A waits 2.5s (STILL HOLDING SLOT 1)
+6. Request A retries → gets 429 again
+7. Request A waits 5s (STILL HOLDING SLOT 1)
+8. Request A retries → gets 429 again
+9. Request A exhausts all retries → returns 500 error
+
+Meanwhile:
+- Request B is waiting in queue
+- Request C is waiting in queue
+- Request D is waiting in queue
+- All waiting unnecessarily while Request A sleeps
+```
+
+**Why This Fails:**
+- When a request gets 429, it means the Emergent LLM API is overloaded
+- The request holds its concurrency slot while sleeping during retry backoff
+- Other queued requests can't proceed even though the failing request is just sleeping
+- This defeats the purpose of the concurrency limiter
+
+**Evidence from Logs:**
+- 6 requests exhausted all 3 retry attempts (18 total retries)
+- 7 total 429 errors after retries
+- 6 requests returned 500 errors to client
+- Some requests took 60+ seconds and hit gateway timeout (502)
+
+### Test Results Detail
+
+**Test 1: Sequential Call** ❌ FAIL
+- POST /api/instagram/reels/generate
+- Status: 500
+- Error: `{"error":"429 \"concurrent_request_limit\""}`
+- Time: 26.07s (exhausted all retries)
+
+**Test 2: Concurrent Calls (4 parallel)** ❌ FAIL
+- All 4 requests failed:
+  - Reels Generate: 500 (51.12s)
+  - Caption Generate: 502 gateway timeout (60.41s)
+  - Trends Explore: 500 (25.77s)
+  - Discover Content: 502 gateway timeout (60.39s)
+
+**Test 3: Chat Endpoint** ❌ FAIL
+- Timeout after 60s
+
+**Test 4: YouTube Regression** ✅ PASS
+- GET /api/health: ✅ OK
+- POST /api/youtube/channel: ✅ OK (0.51s, 25 videos)
+
+### Root Cause Analysis
+
+**File:** `/app/lib/emergent-llm.js`
+
+**Current Implementation (Lines 68-75):**
+```javascript
+async function throttledCall(fn) {
+  await acquireSlot();
+  try {
+    return await callWithRetry(fn);  // ← Slot held during ALL retries
+  } finally {
+    releaseSlot();
+  }
+}
+```
+
+**The Issue:**
+- `acquireSlot()` is called once at the start
+- `callWithRetry()` runs with the slot held
+- If 429 occurs, the function sleeps (1s, 2.5s, 5s, 8s) while holding the slot
+- `releaseSlot()` only happens after ALL retries are exhausted
+
+### Recommended Fix
+
+**Solution: Release slot before retry backoff, reacquire after**
+
+```javascript
+async function callWithRetry(fn, { maxAttempts = 4 } = {}) {
+  let lastErr;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      return await fn();
+    } catch (e) {
+      lastErr = e;
+      const status = e?.status || e?.response?.status;
+      const errStr = typeof e?.error === 'string' ? e.error : (e?.error?.code || '');
+      const code = errStr || e?.code || '';
+      const msg = String(e?.message || '');
+      const isRetryable =
+        status === 429 ||
+        status === 502 || status === 503 || status === 504 ||
+        code === 'concurrent_request_limit' ||
+        code === 'rate_limit_exceeded' ||
+        msg.includes('concurrent_request_limit') ||
+        msg.includes('rate limit') ||
+        msg.includes('429');
+      if (!isRetryable || attempt === maxAttempts) throw e;
+      
+      // ⚠️ CRITICAL FIX NEEDED HERE:
+      // Before sleeping, release the slot so other requests can proceed
+      // After sleeping, reacquire the slot before retrying
+      
+      const base = [1000, 2500, 5000, 8000][attempt - 1] || 8000;
+      const jitter = Math.floor(Math.random() * 500);
+      await new Promise((r) => setTimeout(r, base + jitter));
+      console.warn(`[LLM] retry ${attempt}/${maxAttempts} after ${base}ms (${code || status || 'err'})`);
+    }
+  }
+  throw lastErr;
+}
+
+// Refactor to:
+async function throttledCall(fn) {
+  for (let attempt = 1; attempt <= 4; attempt++) {
+    await acquireSlot();
+    try {
+      return await fn();
+    } catch (e) {
+      releaseSlot();  // ← Release immediately on error
+      
+      // Check if retryable
+      const status = e?.status || e?.response?.status;
+      const isRetryable = status === 429 || /* ... */;
+      
+      if (!isRetryable || attempt === 4) throw e;
+      
+      // Sleep WITHOUT holding slot
+      const base = [1000, 2500, 5000, 8000][attempt - 1];
+      await new Promise(r => setTimeout(r, base + Math.random() * 500));
+      console.warn(`[LLM] retry ${attempt}/4 after ${base}ms`);
+      // Loop will reacquire slot on next iteration
+    }
+  }
+}
+```
+
+### Statistics from Logs
+
+- **Total retry attempts:** 18
+  - Attempt 1: 6 times
+  - Attempt 2: 6 times
+  - Attempt 3: 6 times
+- **Total 429 errors:** 7 (after exhausting retries)
+- **Successful requests:** 11
+- **Failed requests (500):** 6
+- **Long-running requests (>30s):** 8 (average 62.1s - queued + retries)
+
+### Endpoints Affected
+
+Most affected by 429 errors:
+1. `instagram/reels/generate` - 3 errors
+2. `instagram/discover/content` - 1 error
+3. `instagram/trends/explore` - 1 error
+4. `instagram/caption/generate` - 1 error
+5. `strategist/generate` - 1 error
+
+### Conclusion
+
+**Status:** ⚠️ FIX NOT WORKING AS INTENDED
+
+The retry and concurrency limiter mechanisms are implemented correctly in isolation, but their integration has a critical flaw: **slots are held during retry backoff**, which prevents the concurrency limiter from being effective.
+
+**Impact:**
+- Concurrent requests still fail with 429 errors
+- Requests exhaust all retry attempts
+- Gateway timeouts occur (502) due to long wait times
+- User experience is degraded (slow responses, errors)
+
+**Next Steps:**
+1. Refactor `throttledCall` to release slots before retry backoff
+2. Retest with concurrent requests
+3. Consider increasing retry backoff times if still failing
+4. Consider reducing MAX_CONCURRENT to 1 if Emergent API is very strict
+

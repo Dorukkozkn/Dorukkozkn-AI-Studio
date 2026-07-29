@@ -535,7 +535,7 @@ export async function POST(req, ctx) {
       const client = getLLM();
       const image = image_url || `data:image/jpeg;base64,${image_base64}`;
       const res = await client.chat.completions.create({
-        model: 'gemini-flash-latest',
+        model: 'gpt-4o-mini',
         temperature: 0.4,
         messages: [
           { role: 'system', content: 'Sen YouTube thumbnail uzmanısın. Görseli analiz et. SADECE geçerli JSON döndür, code fences YOK, TÜRKÇE.' },

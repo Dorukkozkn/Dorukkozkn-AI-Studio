@@ -1,47 +1,50 @@
 /**
- * Hybrid LLM Client
+ * Hybrid LLM Client — provider chain with automatic failover.
  *
- * PRIMARY:   Emergent LLM Universal Key (no RPM limit, $ budget based)
- * FALLBACK:  User's own Gemini API key (unlimited on paid tier, 20 RPM on free)
+ * PRIMARY:   OpenAI (user's own sk-proj-... key)  — GPT-4o-mini default
+ * FALLBACK1: Emergent LLM Universal Key
+ * FALLBACK2: User's own Gemini API key (free/paid tier)
  *
  * Automatic failover:
- *  - If Emergent returns budget_exceeded → switch to Gemini direct
- *  - If Gemini returns 429 rate limit → retry with retry-after
- *  - Both are tried before throwing
+ *  - If OpenAI returns quota/billing error → try Emergent
+ *  - If Emergent returns budget_exceeded → try Gemini
+ *  - If Gemini returns 429 → retry-after / next attempt
  *
- * Exposes: getLLM(), llmJSON(), llmChat(), safeParseJSON()
- * OpenAI-compatible facade so no other file changes.
+ * Exposes: getLLM() (OpenAI-compatible facade), llmJSON(), llmChat(), safeParseJSON().
  */
 import { jsonrepair } from 'jsonrepair';
 
+const OPENAI_KEY = process.env.OPENAI_API_KEY;
+const OPENAI_MODEL = process.env.OPENAI_MODEL || 'gpt-4o-mini';
+const OPENAI_BASE = 'https://api.openai.com/v1';
+
 const EMERGENT_KEY = process.env.EMERGENT_LLM_KEY;
 const EMERGENT_BASE = process.env.EMERGENT_LLM_BASE_URL || 'https://integrations.emergentagent.com/llm';
+const EMERGENT_MODEL = 'gpt-4o-mini';
+
 const GEMINI_KEY = process.env.GEMINI_API_KEY;
+const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-flash-latest';
 const GEMINI_BASE = 'https://generativelanguage.googleapis.com/v1beta';
 
-// Default model IDs (Emergent format for its call, Gemini native for fallback)
-const EMERGENT_MODEL = 'gemini/gemini-2.5-flash';
-const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-flash-latest';
-
-// After this many consecutive Emergent budget errors, prefer Gemini for a while.
+// Temporary disable timers (in-memory)
+let _openaiDisabledUntil = 0;
 let _emergentDisabledUntil = 0;
-function isEmergentAvailable() {
-  return EMERGENT_KEY && Date.now() >= _emergentDisabledUntil;
-}
-function disableEmergentFor(ms) {
-  _emergentDisabledUntil = Date.now() + ms;
-}
+const isOpenAIAvailable = () => OPENAI_KEY && Date.now() >= _openaiDisabledUntil;
+const isEmergentAvailable = () => EMERGENT_KEY && Date.now() >= _emergentDisabledUntil;
+const isGeminiAvailable = () => !!GEMINI_KEY;
+const disableOpenAIFor = (ms) => { _openaiDisabledUntil = Date.now() + ms; };
+const disableEmergentFor = (ms) => { _emergentDisabledUntil = Date.now() + ms; };
 
 export const MODELS = {
   GEMINI_FLASH: 'gemini-flash-latest',
   GEMINI_PRO: 'gemini-pro-latest',
-  CLAUDE: 'gemini-flash-latest',
-  GPT4O: 'gemini-flash-latest',
-  GPT4O_MINI: 'gemini-flash-lite-latest',
+  CLAUDE: 'gpt-4o-mini',
+  GPT4O: 'gpt-4o',
+  GPT4O_MINI: 'gpt-4o-mini',
 };
 
 // ---------- Concurrency ----------
-const MAX_CONCURRENT = 3;
+const MAX_CONCURRENT = 4;
 let _active = 0;
 const _queue = [];
 async function acquireSlot() {
@@ -55,7 +58,7 @@ function releaseSlot() {
   if (next) next();
 }
 
-// ---------- Gemini RPM tracker ----------
+// ---------- Gemini RPM tracker (for free tier) ----------
 const GEMINI_RPM = Number(process.env.GEMINI_RPM || 15);
 const _geminiTimestamps = [];
 async function acquireGeminiRpm() {
@@ -64,7 +67,7 @@ async function acquireGeminiRpm() {
   if (_geminiTimestamps.length >= GEMINI_RPM) {
     const waitMs = 60_000 - (now - _geminiTimestamps[0]) + 500;
     // eslint-disable-next-line no-console
-    console.warn(`[Gemini-direct] RPM limit ${GEMINI_RPM} reached. Waiting ${Math.round(waitMs / 1000)}s`);
+    console.warn(`[Gemini] RPM ${GEMINI_RPM} full, wait ${Math.round(waitMs / 1000)}s`);
     await new Promise((r) => setTimeout(r, waitMs));
     return acquireGeminiRpm();
   }
@@ -95,7 +98,7 @@ export function safeParseJSON(raw) {
   return null;
 }
 
-// ---------- Message conversion ----------
+// ---------- Message conversion (Gemini) ----------
 async function toGeminiContents(messages) {
   const contents = [];
   let systemInstruction = null;
@@ -130,17 +133,40 @@ async function toGeminiContents(messages) {
   return { contents, systemInstruction };
 }
 
-// ---------- Provider: Emergent (OpenAI-compatible proxy) ----------
-async function callEmergent({ messages, temperature, max_tokens, response_format }) {
-  const openaiMsgs = messages.map(m => ({ role: m.role, content: m.content }));
+// ---------- Provider: OpenAI (user's own key) ----------
+async function callOpenAI({ messages, temperature, max_tokens, response_format }) {
   const body = {
-    model: EMERGENT_MODEL,
-    messages: openaiMsgs,
+    model: OPENAI_MODEL,
+    messages,
     temperature,
     max_tokens,
   };
   if (response_format?.type === 'json_object') body.response_format = response_format;
+  const res = await fetch(`${OPENAI_BASE}/chat/completions`, {
+    method: 'POST',
+    headers: { 'Authorization': `Bearer ${OPENAI_KEY}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) {
+    const t = await res.text();
+    const err = new Error(`OpenAI ${res.status}: ${t.slice(0, 500)}`);
+    err.status = res.status;
+    err.provider = 'openai';
+    throw err;
+  }
+  const data = await res.json();
+  return data.choices?.[0]?.message?.content || '';
+}
 
+// ---------- Provider: Emergent proxy ----------
+async function callEmergent({ messages, temperature, max_tokens, response_format }) {
+  const body = {
+    model: EMERGENT_MODEL,
+    messages,
+    temperature,
+    max_tokens,
+  };
+  if (response_format?.type === 'json_object') body.response_format = response_format;
   const res = await fetch(`${EMERGENT_BASE}/chat/completions`, {
     method: 'POST',
     headers: { 'Authorization': `Bearer ${EMERGENT_KEY}`, 'Content-Type': 'application/json' },
@@ -151,7 +177,6 @@ async function callEmergent({ messages, temperature, max_tokens, response_format
     const err = new Error(`Emergent ${res.status}: ${t.slice(0, 500)}`);
     err.status = res.status;
     err.provider = 'emergent';
-    err.rawText = t;
     throw err;
   }
   const data = await res.json();
@@ -180,71 +205,71 @@ async function callGeminiDirect({ messages, temperature, max_tokens, response_fo
     const err = new Error(`Gemini ${res.status}: ${t.slice(0, 500)}`);
     err.status = res.status;
     err.provider = 'gemini';
-    err.rawText = t;
     throw err;
   }
   const data = await res.json();
   return data?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
 }
 
-// ---------- Retry wrapper with provider fallback ----------
-function isBudgetErr(msg) {
-  return msg.includes('Budget has been exceeded') || msg.includes('budget_exceeded');
-}
-function isRateLimitErr(msg, status) {
-  return status === 429 || msg.includes('RESOURCE_EXHAUSTED') || msg.includes('rate') || msg.includes('quota');
-}
-function parseRetryAfterMs(msg) {
-  const m = msg.match(/retry in ([\d.]+)s/i);
-  if (m) return Math.ceil(parseFloat(m[1]) * 1000) + 500;
-  return 0;
-}
+// ---------- Failover logic ----------
+const isBudgetErr = (m) => m.includes('Budget has been exceeded') || m.includes('budget_exceeded');
+const isBillingErr = (m) => m.includes('insufficient_quota') || m.includes('exceeded your current quota') || m.includes('billing');
+const isRateLimitErr = (m, s) => s === 429 || m.includes('RESOURCE_EXHAUSTED') || m.includes('rate_limit') || m.includes('rate limit');
+const isAuthErr = (s) => s === 401 || s === 403;
+const parseRetryAfterMs = (m) => {
+  const r = m.match(/retry in ([\d.]+)s/i);
+  return r ? Math.ceil(parseFloat(r[1]) * 1000) + 500 : 0;
+};
 
 async function callWithFallback(spec) {
-  const attempts = [];
-  const tryProviders = [];
-  if (isEmergentAvailable()) tryProviders.push('emergent');
-  if (GEMINI_KEY) tryProviders.push('gemini');
-  if (tryProviders.length === 0) throw new Error('Ne EMERGENT_LLM_KEY ne GEMINI_API_KEY tanımlı.');
+  const chain = [];
+  if (isOpenAIAvailable()) chain.push('openai');
+  if (isEmergentAvailable()) chain.push('emergent');
+  if (isGeminiAvailable()) chain.push('gemini');
+  if (chain.length === 0) throw new Error('Hiçbir LLM sağlayıcı yapılandırılmamış (OPENAI_API_KEY, EMERGENT_LLM_KEY, GEMINI_API_KEY).');
 
+  const attempts = [];
   let lastErr;
-  for (const provider of tryProviders) {
-    for (let attempt = 1; attempt <= 5; attempt++) {
+  for (const provider of chain) {
+    for (let attempt = 1; attempt <= 4; attempt++) {
       try {
+        if (provider === 'openai') return await callOpenAI(spec);
         if (provider === 'emergent') return await callEmergent(spec);
         return await callGeminiDirect(spec);
       } catch (e) {
         lastErr = e;
         const msg = String(e?.message || '');
         const status = e?.status || 0;
-        attempts.push(`${provider} attempt ${attempt}: ${status} ${msg.slice(0, 80)}`);
+        attempts.push(`${provider}#${attempt}: ${status} ${msg.slice(0, 90)}`);
 
-        // Emergent budget exceeded — briefly prefer gemini; will re-check emergent shortly.
+        // Auth / billing errors — permanently switch provider for this session
+        if (provider === 'openai' && (isAuthErr(status) || isBillingErr(msg))) {
+          disableOpenAIFor(5 * 60 * 1000);
+          console.warn('[LLM] OpenAI billing/auth error, switching provider');
+          break;
+        }
         if (provider === 'emergent' && isBudgetErr(msg)) {
-          disableEmergentFor(60 * 1000); // 60 seconds — recovers quickly after user tops up
-          // eslint-disable-next-line no-console
-          console.warn('[LLM] Emergent budget exceeded, switching to Gemini direct (will retry Emergent in 60s)');
-          break; // move to next provider
+          disableEmergentFor(60 * 1000);
+          console.warn('[LLM] Emergent budget exceeded, switching');
+          break;
         }
 
-        // Rate-limit / transient → retry
+        // Retryable: rate-limit, transient 5xx
         if (isRateLimitErr(msg, status) || status >= 500) {
-          if (attempt === 5) break;
+          if (attempt === 4) break;
           let waitMs = parseRetryAfterMs(msg);
-          if (!waitMs) waitMs = [2000, 5000, 10000, 20000, 35000][attempt - 1] || 30000;
-          // eslint-disable-next-line no-console
-          console.warn(`[LLM] ${provider} retry ${attempt}/5 in ${Math.round(waitMs / 1000)}s`);
+          if (!waitMs) waitMs = [1500, 4000, 10000, 20000][attempt - 1] || 20000;
+          console.warn(`[LLM] ${provider} retry ${attempt}/4 in ${Math.round(waitMs / 1000)}s`);
           await new Promise((r) => setTimeout(r, waitMs));
           continue;
         }
 
-        // Non-retryable → try next provider
+        // Non-retryable — try next provider
         break;
       }
     }
   }
-  const detail = attempts.join(' | ');
-  const err = new Error(`Tüm LLM sağlayıcılar başarısız: ${detail}`);
+  const err = new Error(`Tüm LLM sağlayıcılar başarısız: ${attempts.join(' | ')}`);
   err.cause = lastErr;
   throw err;
 }
@@ -255,29 +280,23 @@ async function throttled(spec) {
   finally { releaseSlot(); }
 }
 
-// ---------- OpenAI-compatible facade (used by route.js for vision) ----------
+// ---------- OpenAI-compatible facade ----------
 export function getLLM() {
   return {
     chat: {
       completions: {
         create: async ({ model, messages, temperature = 0.7, max_tokens = 8000, response_format } = {}) => {
           const text = await throttled({ messages: messages || [], temperature, max_tokens, response_format });
-          return {
-            choices: [{ message: { role: 'assistant', content: text } }],
-          };
+          return { choices: [{ message: { role: 'assistant', content: text } }] };
         },
       },
     },
   };
 }
 
-// ---------- High-level helpers ----------
 export async function llmJSON({ system, user, model, temperature = 0.7, max_tokens = 8000 }) {
   const spec = {
-    messages: [
-      { role: 'system', content: system },
-      { role: 'user', content: user },
-    ],
+    messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
     temperature,
     max_tokens,
     response_format: { type: 'json_object' },
@@ -286,10 +305,10 @@ export async function llmJSON({ system, user, model, temperature = 0.7, max_toke
   const parsed = safeParseJSON(text);
   if (parsed !== null && parsed !== undefined) return parsed;
 
-  // Retry with stricter prompt
+  // Stricter retry
   const spec2 = {
     messages: [
-      { role: 'system', content: system + '\n\nCRITICAL: ONLY valid complete JSON. No prose, no markdown, no fences.' },
+      { role: 'system', content: system + '\n\nCRITICAL: return ONLY valid complete JSON. No prose, no markdown, no fences.' },
       { role: 'user', content: user + '\n\nÖnceki yanıt bozuk JSON idi. Şimdi tam ve geçerli JSON dön.' },
     ],
     temperature: Math.max(0.2, temperature - 0.3),
@@ -299,7 +318,6 @@ export async function llmJSON({ system, user, model, temperature = 0.7, max_toke
   const text2 = await throttled(spec2);
   const parsed2 = safeParseJSON(text2);
   if (parsed2 !== null && parsed2 !== undefined) return parsed2;
-
   throw new Error('Model geçerli JSON döndürmedi');
 }
 

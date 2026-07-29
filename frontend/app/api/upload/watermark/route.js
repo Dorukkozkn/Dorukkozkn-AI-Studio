@@ -27,7 +27,7 @@ async function detectWatermarkAI(imageBase64Jpeg) {
   // Uses direct Gemini API via user's own GEMINI_API_KEY (no proxy budget limits).
   const client = getLLM();
   const res = await client.chat.completions.create({
-    model: 'gemini-2.5-flash',
+    model: 'gpt-4o-mini',
     temperature: 0.1,
     messages: [
       { role: 'system', content: 'You are a computer vision expert. Detect any watermark, logo, TV/app overlay, or brand mark in the image. Return STRICT JSON only. No code fences, no markdown.' },

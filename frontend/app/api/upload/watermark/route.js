@@ -23,7 +23,7 @@ function run(cmd, args, opts = {}) {
 }
 
 async function detectWatermarkAI(imageBase64Jpeg) {
-  // Uses OpenAI-compatible vision via Emergent proxy (gpt-4o)
+  // Uses OpenAI-compatible vision via Emergent proxy (gemini-2.5-flash)
   const res = await fetch(`${process.env.EMERGENT_LLM_BASE_URL}/chat/completions`, {
     method: 'POST',
     headers: {
@@ -31,13 +31,12 @@ async function detectWatermarkAI(imageBase64Jpeg) {
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({
-      model: 'gpt-4o',
+      model: 'gemini/gemini-2.5-flash',
       temperature: 0.1,
-      response_format: { type: 'json_object' },
       messages: [
-        { role: 'system', content: 'You are a computer vision expert. Detect any watermark, logo, TV/app overlay, or brand mark in the image. Return STRICT JSON only.' },
+        { role: 'system', content: 'You are a computer vision expert. Detect any watermark, logo, TV/app overlay, or brand mark in the image. Return STRICT JSON only. No code fences, no markdown.' },
         { role: 'user', content: [
-          { type: 'text', text: 'Find the primary AI/tool watermark or logo in this image (e.g., Gemini/Veo/Runway/Pika/Kling/Luma/Hailuo/TikTok). Return normalized bounding box coordinates (values 0-1 relative to image size). Include a small margin (5-10%) around the watermark so it is fully covered.\n\nReturn JSON: { "found": boolean, "confidence": 0-1, "corner": "bottom_right|bottom_left|top_right|top_left|center", "bbox": {"x": 0-1, "y": 0-1, "w": 0-1, "h": 0-1}, "label": "what it says" }\n\nIf no watermark, set found=false. bbox coordinates: x,y = top-left corner. Include 8% margin around detected watermark.' },
+          { type: 'text', text: 'Find the primary AI/tool watermark or logo in this image (e.g., Gemini/Veo/Runway/Pika/Kling/Luma/Hailuo/TikTok). Return normalized bounding box coordinates (values 0-1 relative to image size). Include a small margin (5-10%) around the watermark so it is fully covered.\n\nReturn ONLY JSON (no markdown, no code fences): { "found": boolean, "confidence": 0-1, "corner": "bottom_right|bottom_left|top_right|top_left|center", "bbox": {"x": 0-1, "y": 0-1, "w": 0-1, "h": 0-1}, "label": "what it says" }\n\nIf no watermark, set found=false. bbox coordinates: x,y = top-left corner. Include 8% margin around detected watermark.' },
           { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${imageBase64Jpeg}` } },
         ] },
       ],
@@ -46,7 +45,9 @@ async function detectWatermarkAI(imageBase64Jpeg) {
   const data = await res.json();
   const text = data.choices?.[0]?.message?.content || '{}';
   try { return JSON.parse(text); } catch {
-    const m = text.match(/\{[\s\S]*\}/); return m ? JSON.parse(m[0]) : { found: false };
+    const cleaned = text.replace(/```json\s*/gi, '').replace(/```\s*/g, '').trim();
+    try { return JSON.parse(cleaned); } catch {}
+    const m = cleaned.match(/\{[\s\S]*\}/); return m ? JSON.parse(m[0]) : { found: false };
   }
 }
 

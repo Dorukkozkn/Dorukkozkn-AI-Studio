@@ -478,20 +478,24 @@ export async function POST(req, ctx) {
       const client = getLLM();
       const image = image_url || `data:image/jpeg;base64,${image_base64}`;
       const res = await client.chat.completions.create({
-        model: 'gpt-4o',
+        model: 'gemini/gemini-2.5-flash',
         temperature: 0.4,
-        response_format: { type: 'json_object' },
         messages: [
-          { role: 'system', content: 'Sen YouTube thumbnail uzmanısın. Görseli analiz et. SADECE JSON döndür, TÜRKÇE.' },
+          { role: 'system', content: 'Sen YouTube thumbnail uzmanısın. Görseli analiz et. SADECE geçerli JSON döndür, code fences YOK, TÜRKÇE.' },
           { role: 'user', content: [
-            { type: 'text', text: 'Bu YouTube thumbnail için analiz yap. JSON: { "ctr_score": 0-100, "readability": 0-100, "emotion": "duygu", "focal_point": "asıl odak", "colors": ["renk1","renk2"], "text_legibility": "iyi/orta/kötü + kısa neden", "strengths": ["+1","+2"], "weaknesses": ["-1","-2"], "improvements": ["iyileştirme 1","2","3"], "predicted_ctr_percent": 3.5, "suggested_titles": ["daha iyi başlık 1","2","3"] }' },
+            { type: 'text', text: 'Bu YouTube thumbnail için analiz yap. SADECE JSON döndür (code fences yok). JSON: { "ctr_score": 0-100, "readability": 0-100, "emotion": "duygu", "focal_point": "asıl odak", "colors": ["renk1","renk2"], "text_legibility": "iyi/orta/kötü + kısa neden", "strengths": ["+1","+2"], "weaknesses": ["-1","-2"], "improvements": ["iyileştirme 1","2","3"], "predicted_ctr_percent": 3.5, "suggested_titles": ["daha iyi başlık 1","2","3"] }' },
             { type: 'image_url', image_url: { url: image } },
           ] },
         ],
       });
       const text = res.choices?.[0]?.message?.content || '{}';
       let parsed;
-      try { parsed = JSON.parse(text); } catch { const m = text.match(/\{[\s\S]*\}/); parsed = m ? JSON.parse(m[0]) : {}; }
+      try { parsed = JSON.parse(text); }
+      catch {
+        const cleaned = text.replace(/```json\s*/gi, '').replace(/```\s*/g, '').trim();
+        try { parsed = JSON.parse(cleaned); }
+        catch { const m = cleaned.match(/\{[\s\S]*\}/); parsed = m ? JSON.parse(m[0]) : {}; }
+      }
       return ok(parsed);
     }
 

@@ -245,40 +245,44 @@ agent_communication:
 
   - agent: "main"
     message: |
-      TEKRAR TEST — 3 hatanın fix'leri sonrası doğrulama gerekiyor. Base URL:
-      https://ai-studio-392.preview.emergentagent.com
+      GEMINI'YE GEÇİŞ FIX — Kullanıcı "Claude'a geçtiğimizden beri Instagram ve YouTube bozuldu,
+      Gemini ile devam etsin" dedi. Şu değişiklikler yapıldı:
 
-      FIX 1: GET /api/ redirect loop
-        - Proxy'de açık /api ve /api/ rotaları eklendi (server.py). Şimdi 200 dönmeli.
-        - Test: GET /api  → 200, JSON içerir status:ok
-                GET /api/ → 200, JSON içerir status:ok
+      lib/emergent-llm.js:
+        - DEFAULT_MODEL = 'gemini/gemini-2.5-flash' (Emergent proxy formatı - "gemini/" prefix'i zorunlu)
+        - MODELS.GEMINI_FLASH, GEMINI_PRO eklendi
+        - llmJSON + llmChat artık default olarak Gemini kullanıyor
+        - isGemini algılaması ve JSON temizleme (code fence strip) eklendi
 
-      FIX 2: Strategist gateway timeout (~70s idi)
-        - Artık job-based. POST /api/strategist/generate {"channelInput":"@MrBeast","count":3}
-          → 202 status_code, {jobId, status:"pending"} döner.
-        - GET /api/strategist/status/{jobId} → {status:"pending"|"done"|"error", progress, result?}
-        - Test akışı:
-            a) POST strategist/generate → jobId al, status 202 doğrula
-            b) 3sn aralıklarla /api/strategist/status/{jobId} polla, max 3 dakika bekle
-            c) status "done" olunca result.result.ideas dizisinin uzunluğu = count olmalı (3)
-            d) HATA yolu: POST strategist/generate {} → 400 "Kanal gerekli"
-            e) GET /api/strategist/status/nonexistent → 404
+      app/api/[[...path]]/route.js (thumbnail/analyze):
+        - model: 'gpt-4o' → 'gemini/gemini-2.5-flash' (vision)
+        - response_format alanı kaldırıldı (Gemini desteklemez)
+        - Robust JSON parsing (code fence strip)
 
-      FIX 3: 429 concurrent_request_limit (Instagram caption)
-        - lib/emergent-llm.js: MAX_CONCURRENT 2→1, maxAttempts 4→6, backoff süreleri arttırıldı.
-        - Test: POST /api/instagram/caption/generate ile küçük payload (route.js'e bak).
-          Beklenen: 200 (retry sonrası da olsa). 429 dönmemeli.
-          İstersen POST /api/chat ile de tek başına dene ve OK bekle.
+      app/api/upload/watermark/route.js (detectWatermarkAI):
+        - model: 'gpt-4o' → 'gemini/gemini-2.5-flash' (vision)
+        - response_format kaldırıldı, robust parsing eklendi
 
-      REGRESYON: Onceki testlerdeki çalışan endpoint'lerin bozulmamış olması lazım.
-      Hızlı smoke:
-        - GET /api/health → 200
-        - GET /api/dashboard/stats → 200
-        - GET /api/favorites, /api/prompts → 200
-        - POST /api/youtube/channel {"input":"@MrBeast"} → 200 (bir kere sadece — kota)
-        - POST /api/chat {"messages":[{"role":"user","content":"Hi"}]} → 200
+      REGRESYON TESTİ — Bunları doğrula:
+        1) POST /api/chat  body: {"message":"selam"} → 200 (Gemini reply)
+        2) POST /api/seo/generate  body: {"topic":"kahve"} → 200 (JSON, titles/description alanları)
+        3) POST /api/script/generate body: {"topic":"kahve","length":"short"} → 200
+        4) POST /api/captions/generate body: {"topic":"kahve"} (route.js şemasına bak) → 200
+        5) POST /api/instagram/caption/generate body: {"topic":"kahve","tone":"eğlenceli","niche":"yemek"} → 200
+        6) POST /api/instagram/reels/generate body şeması route.js'te bak → 200
+        7) POST /api/instagram/hashtags/research body: {"topic":"kahve"} → 200 (varsa)
+        8) POST /api/instagram/bio/optimize body: kısa payload → 200
+        9) POST /api/trends/explore body: {"topic":"tech"} → 200
+        10) POST /api/youtube/channel {"input":"@MrBeast"} → 200 (regression, YouTube API çalışıyor mu)
+        11) POST /api/strategist/generate {"channelInput":"@MrBeast","count":3} → 202 jobId ver, poll 3sn aralık
+            → status=done olmalı, ideas.length=3.
+        12) POST /api/shorts/suggest, /api/analytics/channel, /api/competitor/analyze — birer örnek
 
-      Kredi bütçesi: ~15 çağrı yeterli. Uzun LLM tekrarları yapma. Log her adımın status'u.
+      Kredi bütçesi ~20. Instagram tarafında birkaç endpoint yeter (5-6 örnek). Her sonuç için status ve
+      response snippet logla. test_result.md'yi güncelle.
+
+      ÖNCELİKLER: 400/500/timeout dönenler kritik. LLM yanıtı boş/geçersiz JSON dönenler kritik.
+      Uzun LLM istekler için timeout 90-120s tut.
   
   - agent: "testing"
     message: |

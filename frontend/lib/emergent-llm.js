@@ -11,12 +11,16 @@ export function getLLM() {
   return _client;
 }
 
-// Model shortcuts. Claude Sonnet 4.5 for high-quality creative + Instagram content.
+// Model shortcuts. Gemini 2.5 Flash for high-quality creative + Instagram content.
 export const MODELS = {
-  CLAUDE: 'claude-sonnet-4-5-20250929',
-  GPT4O: 'gpt-4o',
-  GPT4O_MINI: 'gpt-4o-mini',
+  GEMINI_FLASH: 'gemini/gemini-2.5-flash',
+  GEMINI_PRO: 'gemini/gemini-2.5-pro',
+  CLAUDE: 'claude-sonnet-4-5',
+  GPT4O: 'gpt-4.1',
+  GPT4O_MINI: 'gpt-5-mini',
 };
+
+const DEFAULT_MODEL = 'gemini/gemini-2.5-flash';
 
 // ---- Concurrency limiter (prevents Emergent proxy 429 concurrent_request_limit) ----
 const MAX_CONCURRENT = 1;
@@ -74,33 +78,40 @@ async function throttledCall(fn) {
   }
 }
 
-export async function llmJSON({ system, user, model = 'claude-sonnet-4-5-20250929', temperature = 0.7, max_tokens = 4000 }) {
+export async function llmJSON({ system, user, model = DEFAULT_MODEL, temperature = 0.7, max_tokens = 4000 }) {
   const client = getLLM();
-  const isClaude = String(model).startsWith('claude');
+  const m = String(model);
+  const isGemini = m.startsWith('gemini') || m.includes('gemini');
+  const isClaude = m.startsWith('claude') || m.includes('claude');
+  const isOpenAI = m.startsWith('gpt') || m.startsWith('o');
+  const strictJsonHint = '\n\nÇok önemli: SADECE geçerli JSON döndür. Prose, açıklama, markdown, code fences YOK. Cevabın tek bir { ile başlayıp } ile bitmeli.';
   const params = {
     model,
     temperature,
     max_tokens,
     messages: [
       { role: 'system', content: system },
-      { role: 'user', content: user + (isClaude ? '\n\nÇok önemli: SADECE geçerli JSON döndür. Prose, açıklama, markdown YOK. Cevabın { ile başlayıp } ile bitmeli.' : '') },
+      { role: 'user', content: user + ((isClaude || isGemini) ? strictJsonHint : '') },
     ],
   };
   // response_format json_object is only reliably supported by OpenAI/gpt models
-  if (!isClaude) params.response_format = { type: 'json_object' };
+  if (isOpenAI) params.response_format = { type: 'json_object' };
 
   const res = await throttledCall(() => client.chat.completions.create(params));
   const text = res.choices?.[0]?.message?.content || '{}';
   try {
     return JSON.parse(text);
   } catch {
-    const m = text.match(/\{[\s\S]*\}/);
-    if (m) return JSON.parse(m[0]);
+    // Strip markdown fences if any
+    const cleaned = text.replace(/```json\s*/gi, '').replace(/```\s*/g, '').trim();
+    try { return JSON.parse(cleaned); } catch {}
+    const match = cleaned.match(/\{[\s\S]*\}/);
+    if (match) return JSON.parse(match[0]);
     throw new Error('Model did not return valid JSON');
   }
 }
 
-export async function llmChat({ system, messages, model = 'claude-sonnet-4-5-20250929', temperature = 0.7 }) {
+export async function llmChat({ system, messages, model = DEFAULT_MODEL, temperature = 0.7 }) {
   const client = getLLM();
   const res = await throttledCall(() => client.chat.completions.create({
     model,

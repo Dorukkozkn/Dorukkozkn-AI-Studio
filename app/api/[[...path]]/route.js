@@ -478,6 +478,124 @@ export async function POST(req, ctx) {
       return ok({ output: final.output, scale, face_enhance });
     }
 
+    /* ---- DEEP ANALYTICS (YouTube Studio'nun göstermediği metrikler) ---- */
+    if (path === 'analytics/deep') {
+      const { channelInput } = body;
+      if (!channelInput) return err('Kanal gerekli', 400);
+      const channel = await resolveChannel(channelInput);
+      const videos = await fetchRecentVideos(channel, 50);
+      if (!videos.length) return err('Video bulunamadı', 404);
+
+      // ---- ADVANCED METRICS ----
+      const totalV = videos.length;
+      const avgViews = Math.round(videos.reduce((s,v)=>s+v.views,0)/totalV);
+      const avgLikes = Math.round(videos.reduce((s,v)=>s+v.likes,0)/totalV);
+      const avgComments = Math.round(videos.reduce((s,v)=>s+v.comments,0)/totalV);
+      const engagement = avgViews ? +((avgLikes+avgComments)/avgViews*100).toFixed(2) : 0;
+
+      // Title pattern analysis
+      const patterns = { question: 0, number: 0, listicle: 0, howto: 0, negative: 0, emoji: 0, allCaps: 0, brackets: 0 };
+      const negativeWords = ['değil','asla','yanlış','kötü','tehlikeli','bilinmeyen','sakın','kaçının'];
+      const howtoWords = ['nasıl','ile','öğren','başla','yapın'];
+      videos.forEach(v => {
+        const t = v.title.toLowerCase();
+        if (/\?/.test(v.title)) patterns.question++;
+        if (/\d+/.test(v.title)) patterns.number++;
+        if (/^\d+\s/.test(v.title.trim())) patterns.listicle++;
+        if (howtoWords.some(w=>t.includes(w))) patterns.howto++;
+        if (negativeWords.some(w=>t.includes(w))) patterns.negative++;
+        if (/[\p{Emoji_Presentation}\p{Extended_Pictographic}]/u.test(v.title)) patterns.emoji++;
+        if (v.title.replace(/[^A-ZÇĞİÖŞÜ]/g,'').length > 5 && /[A-ZÇĞİÖŞÜ]{4,}/.test(v.title)) patterns.allCaps++;
+        if (/[\[\(\|]/.test(v.title)) patterns.brackets++;
+      });
+
+      // Title length vs performance correlation
+      const bucketed = {};
+      videos.forEach(v => {
+        const len = v.title.length;
+        const b = len < 30 ? '<30' : len < 50 ? '30-50' : len < 70 ? '50-70' : '70+';
+        (bucketed[b] = bucketed[b] || []).push(v.views);
+      });
+      const titleLength = Object.entries(bucketed).map(([bucket, arr]) => ({
+        bucket, count: arr.length,
+        avg_views: Math.round(arr.reduce((a,b)=>a+b,0) / arr.length),
+      }));
+
+      // Duration vs views
+      const durBuckets = {};
+      videos.forEach(v => {
+        const d = parseISO8601Duration(v.duration);
+        const b = d < 60 ? 'Short (<1dk)' : d < 480 ? '1-8dk' : d < 1200 ? '8-20dk' : '20dk+';
+        (durBuckets[b] = durBuckets[b] || []).push(v.views);
+      });
+      const durationAnalysis = Object.entries(durBuckets).map(([bucket, arr]) => ({ bucket, count: arr.length, avg_views: Math.round(arr.reduce((a,b)=>a+b,0)/arr.length) }));
+
+      // Upload timing (day + hour distribution)
+      const dayBuckets = new Array(7).fill(0);
+      const hourBuckets = new Array(24).fill(0);
+      const dayViews = new Array(7).fill(0);
+      const dayCounts = new Array(7).fill(0);
+      videos.forEach(v => {
+        const d = new Date(v.publishedAt);
+        const dow = d.getUTCDay();
+        const hour = d.getUTCHours();
+        dayBuckets[dow]++;
+        hourBuckets[hour]++;
+        dayViews[dow] += v.views;
+        dayCounts[dow]++;
+      });
+      const days = ['Paz','Pzt','Sal','Çar','Per','Cum','Cmt'];
+      const uploadByDay = days.map((d,i) => ({ day: d, count: dayBuckets[i], avg_views: dayCounts[i] ? Math.round(dayViews[i]/dayCounts[i]) : 0 }));
+
+      // Cadence
+      const sorted = [...videos].sort((a,b) => new Date(a.publishedAt) - new Date(b.publishedAt));
+      const gaps = [];
+      for (let i = 1; i < sorted.length; i++) {
+        gaps.push((new Date(sorted[i].publishedAt) - new Date(sorted[i-1].publishedAt))/(1000*60*60*24));
+      }
+      const avgGap = gaps.length ? +(gaps.reduce((a,b)=>a+b,0)/gaps.length).toFixed(1) : 0;
+
+      // Keyword frequency (top words in titles)
+      const stopwords = new Set(['ve','ile','bir','bu','ne','için','de','da','mi','mı','mu','mü','ki','a','an','the','of','to','is','on','in','it','—','|','?','!',':',';']);
+      const wordFreq = {};
+      videos.forEach(v => {
+        v.title.toLowerCase().replace(/[.,!?()[\]|]/g,' ').split(/\s+/).forEach(w => {
+          if (w.length > 3 && !stopwords.has(w)) wordFreq[w] = (wordFreq[w]||0)+1;
+        });
+      });
+      const topKeywords = Object.entries(wordFreq).sort((a,b)=>b[1]-a[1]).slice(0,15).map(([k,v]) => ({ keyword: k, count: v }));
+
+      // Tag frequency
+      const tagFreq = {};
+      videos.forEach(v => (v.tags||[]).forEach(t => tagFreq[t] = (tagFreq[t]||0)+1));
+      const topTags = Object.entries(tagFreq).sort((a,b)=>b[1]-a[1]).slice(0,15).map(([k,v]) => ({ tag: k, count: v }));
+
+      // Views distribution: which videos are "outliers" (>2x avg)
+      const outliers = videos.filter(v => v.views > avgViews * 2).sort((a,b)=>b.views-a.views).slice(0,10);
+      const underperformers = videos.filter(v => v.views < avgViews * 0.4).sort((a,b)=>a.views-b.views).slice(0,10);
+
+      // LLM Deep insights (things YT Studio doesn't tell you)
+      const insights = await llmJSON({
+        system: 'Sen YouTube büyüme analitiği uzmanısın. Sıradan dashboard\'da olmayan derin içgörüler bul. SADECE JSON, TÜRKÇE.',
+        user: `Kanal: ${channel.snippet.title}\nOrt görüntüleme: ${avgViews}\nEtkileşim: ${engagement}%\nOrt yükleme aralığı: ${avgGap} gün\n\nBaşlık desenleri: ${JSON.stringify(patterns)}\n\nBaşlık uzunluk performansı: ${JSON.stringify(titleLength)}\nSüre analizi: ${JSON.stringify(durationAnalysis)}\nGün yükleme performansı: ${JSON.stringify(uploadByDay)}\n\nEn iyi başlıklar: ${JSON.stringify(outliers.slice(0,5).map(v=>({title:v.title,views:v.views})))}\nEn düşük başlıklar: ${JSON.stringify(underperformers.slice(0,5).map(v=>({title:v.title,views:v.views})))}\n\nTop kelimeler: ${topKeywords.slice(0,10).map(k=>k.keyword).join(', ')}\n\nJSON dön:\n{\n  "hidden_insights": ["YouTube Studio\\'nun asla göstermediği 5 içgörü"],\n  "title_formula_that_works": "kanalın en iyi çalışan başlık formülü — spesifik",\n  "content_gaps": ["kaçırılan 3 konu"],\n  "optimal_length_seconds": number,\n  "optimal_upload_day": "Pzt/Sal/Çar…",\n  "optimal_upload_hour_tr": number,\n  "next_video_prediction": "bir sonraki video için TAM başlık önerisi",\n  "risk_signals": ["kanalın düşüşe geçebileceği 2 sinyal"],\n  "outperform_playbook": ["bu kanalı geride bırakmak için 5 aksiyon"]\n}`,
+        temperature: 0.6,
+      });
+
+      return ok({
+        channel: shapeChannel(channel),
+        metrics: {
+          avgViews, avgLikes, avgComments, engagement,
+          totalVideos: totalV, avgGap,
+          medianViews: [...videos].sort((a,b)=>a.views-b.views)[Math.floor(totalV/2)].views,
+        },
+        patterns, titleLength, durationAnalysis, uploadByDay,
+        topKeywords, topTags,
+        outliers: outliers.map(v => ({ id: v.id, title: v.title, views: v.views, thumbnail: v.thumbnail, multiplier: +(v.views/avgViews).toFixed(1) })),
+        underperformers: underperformers.map(v => ({ id: v.id, title: v.title, views: v.views, thumbnail: v.thumbnail })),
+        insights,
+      });
+    }
+
     return err('Rota bulunamadı: ' + path, 404);
   } catch (e) {
     console.error('API error', path, e);

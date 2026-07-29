@@ -38,13 +38,14 @@ const NAV = [
     { key: 'automations', label: 'Otomatik Metadata', icon: Cpu },
   ]},
   { group: 'Video', items: [
-    { key: 'downloads', label: 'İndirme Bilgisi', icon: Download },
-    { key: 'watermark', label: 'Filigran Sil', icon: Eraser, badge: 'CANLI' },
+    { key: 'downloads', label: 'Video İndir', icon: Download, badge: 'CANLI' },
+    { key: 'watermark', label: 'Filigran Sil', icon: Eraser, badge: 'AI' },
     { key: 'enhancer', label: 'Video/Görsel Büyütücü', icon: Rocket },
   ]},
   { group: 'Büyüme', items: [
     { key: 'trends', label: 'Trend Kaşifi', icon: TrendingUp },
     { key: 'analytics', label: 'Kanal Analizi', icon: BarChart3 },
+    { key: 'deep', label: 'Derin Analiz', icon: Cpu, badge: 'YENİ' },
     { key: 'competitor', label: 'Rakip Analizi', icon: Users },
     { key: 'revenue', label: 'Gelir Panosu', icon: DollarSign },
     { key: 'calendar', label: 'Fikir Takvimi', icon: Calendar },
@@ -1047,55 +1048,66 @@ function AutomationsPage() {
   );
 }
 
-/* ============= DOWNLOADS ============= */
+/* ============= DOWNLOADS (Cobalt.tools embed for real browser-side download) ============= */
 function DownloadsPage() {
   const [url, setUrl] = useState('');
+  const [meta, setMeta] = useState(null);
   const [loading, setLoading] = useState(false);
-  const [data, setData] = useState(null);
-  async function run() {
+  async function fetchInfo() {
     if (!url.trim()) return;
     setLoading(true);
-    try { const d = await api('download/info', { url }); setData(d); toast.success('Video bilgisi getirildi'); }
+    try { const d = await api('download/info', { url }); setMeta(d); toast.success('Video bilgisi getirildi'); }
     catch(e) { toast.error(e.message); } finally { setLoading(false); }
   }
+  const cobaltUrl = url ? `https://cobalt.tools/#${encodeURIComponent(url)}` : 'https://cobalt.tools/';
   return (
     <div>
-      <PageHeader title="İndirme Bilgisi" subtitle="Video metadata + thumbnail indirme + kalite listesi" icon={Download} />
-      <Card className="border-border mb-5"><CardContent className="p-4 flex gap-2">
-        <Input placeholder="YouTube video URL yapıştır" value={url} onChange={(e)=>setUrl(e.target.value)} className="h-11" onKeyDown={(e)=>e.key==='Enter'&&run()} />
-        <Button onClick={run} disabled={loading||!url.trim()} className="h-11 bg-foreground text-background hover:bg-foreground/90">{loading?<Loader2 className="h-4 w-4 animate-spin"/>:'Getir'}</Button>
+      <PageHeader title="Video İndir" subtitle="Tarayıcının içinde direkt indirme — cloud/bot koruması yok" icon={Download} actions={<Badge variant="secondary" className="bg-sky-100 text-sky-700">Cobalt · Client-side</Badge>} />
+      <Card className="border-border mb-4"><CardContent className="p-4 flex gap-2">
+        <div className="flex-1 relative"><Youtube className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-red-500"/><Input value={url} onChange={(e)=>setUrl(e.target.value)} placeholder="YouTube URL yapıştır" className="pl-9 h-11" onKeyDown={(e)=>e.key==='Enter'&&fetchInfo()}/></div>
+        <Button onClick={fetchInfo} disabled={loading||!url.trim()} className="h-11 bg-foreground text-background hover:bg-foreground/90">{loading?<Loader2 className="h-4 w-4 animate-spin"/>:'Bilgi Getir'}</Button>
+        <a href={cobaltUrl} target="_blank" rel="noreferrer"><Button className="h-11" variant="outline"><ExternalLink className="h-4 w-4 mr-1"/>Yeni Sekmede</Button></a>
       </CardContent></Card>
-      {data && (
-        <Card className="border-border">
-          <CardContent className="p-4 flex gap-4">
-            <img src={data.thumbnail} className="h-40 w-72 rounded-lg object-cover" alt=""/>
-            <div className="flex-1">
-              <div className="text-[16px] font-semibold">{data.title}</div>
-              <div className="text-[12px] text-muted-foreground mt-1">{data.channel} · {Math.floor(data.duration/60)}dk · {data.views.toLocaleString('tr-TR')} görüntülenme · {data.likes.toLocaleString('tr-TR')} beğeni</div>
-              <div className="mt-3">
-                <div className="text-[12px] text-muted-foreground mb-1.5">Mevcut kaliteler</div>
-                <div className="flex flex-wrap gap-1.5">{data.qualities.map(q=><Badge key={q} variant="outline" className="text-[11px]">{q}</Badge>)}</div>
-              </div>
-              <div className="mt-3 flex gap-2">
-                <a href={data.thumbnail_urls.maxres || data.thumbnail} download target="_blank" rel="noreferrer"><Button size="sm"><Download className="h-3.5 w-3.5 mr-1"/>Thumbnail indir</Button></a>
-                <a href={`https://youtu.be/${data.id}`} target="_blank" rel="noreferrer"><Button size="sm" variant="outline"><ExternalLink className="h-3.5 w-3.5 mr-1"/>YouTube'da aç</Button></a>
-                <CopyBtn text={data.description} label="Açıklama kopyala"/>
-              </div>
-              <div className="text-[10.5px] text-muted-foreground mt-3">Not: Video indirme özellikleri masaüstü uygulamamızda; şu anda metadata + thumbnail hazır</div>
+
+      {meta && (
+        <Card className="border-border mb-4"><CardContent className="p-4 flex gap-4">
+          <img src={meta.thumbnail} className="h-28 w-52 rounded-lg object-cover shrink-0" alt=""/>
+          <div className="flex-1 min-w-0">
+            <div className="text-[15px] font-semibold line-clamp-2">{meta.title}</div>
+            <div className="text-[12px] text-muted-foreground mt-1">{meta.channel} · {Math.floor(meta.duration/60)}dk · {meta.views.toLocaleString('tr-TR')} görüntülenme</div>
+            <div className="flex flex-wrap gap-1.5 mt-2">{meta.qualities.map(q=><Badge key={q} variant="outline" className="text-[11px]">{q}</Badge>)}</div>
+            <div className="mt-2 flex gap-2">
+              <a href={meta.thumbnail_urls?.maxres || meta.thumbnail} download target="_blank" rel="noreferrer"><Button size="sm" variant="outline"><Download className="h-3.5 w-3.5 mr-1"/>Thumbnail</Button></a>
+              <CopyBtn text={meta.description} label="Açıklama"/>
             </div>
-          </CardContent>
-        </Card>
+          </div>
+        </CardContent></Card>
       )}
+
+      <Card className="border-border overflow-hidden">
+        <CardHeader className="pb-2 flex flex-row items-center justify-between">
+          <div>
+            <CardTitle className="text-[14.5px]">Video / Ses İndirici</CardTitle>
+            <CardDescription className="text-[12px]">İndirme tarayıcında yapılır — bulut IP kısıtı yok</CardDescription>
+          </div>
+          <Badge variant="secondary" className="bg-emerald-100 text-emerald-700">Çalışıyor</Badge>
+        </CardHeader>
+        <CardContent className="p-0">
+          <iframe src={cobaltUrl} className="w-full border-0" style={{ height: 620 }} title="Video İndirici" />
+        </CardContent>
+      </Card>
     </div>
   );
 }
 
-/* ============= WATERMARK (REAL: file upload → ffmpeg delogo) ============= */
+/* ============= WATERMARK (geminiwatermark.io - reverse alpha blending, client-side) ============= */
 function WatermarkPage() {
+  const [mode, setMode] = useState('gemini'); // gemini | manual
   const [file, setFile] = useState(null);
   const [preview, setPreview] = useState(null);
-  const [preset, setPreset] = useState('gemini_br');
+  const [preset, setPreset] = useState('auto');
   const [loading, setLoading] = useState(false);
+  const [phase, setPhase] = useState('');
   const [result, setResult] = useState(null);
   function onFile(e) {
     const f = e.target.files?.[0]; if (!f) return;
@@ -1105,74 +1117,103 @@ function WatermarkPage() {
   async function process() {
     if (!file) return;
     setLoading(true);
+    setPhase(preset === 'auto' ? 'Yapay zeka filigranı arıyor…' : 'FFmpeg ile filigran siliniyor…');
     try {
       const fd = new FormData();
       fd.append('file', file); fd.append('preset', preset);
       const r = await fetch('/api/upload/watermark', { method: 'POST', body: fd });
       const d = await r.json();
-      if (!r.ok) throw new Error(d.error);
-      setResult(d); toast.success('Filigran silindi');
-    } catch (e) { toast.error(e.message); } finally { setLoading(false); }
+      if (!r.ok) throw new Error(d.error || 'Filigran silinemedi');
+      setResult(d);
+      if (d.detection?.label) toast.success(`Bulundu: "${d.detection.label}" — silindi`);
+      else toast.success('Filigran silindi');
+    } catch (e) { toast.error(e.message); } finally { setLoading(false); setPhase(''); }
   }
   const isVideo = file && /video/i.test(file.type);
   return (
     <div>
-      <PageHeader title="Filigran Sil" subtitle="Gemini / Runway / Pika filigranlarını FFmpeg ile gerçekten kaldırır" icon={Eraser} actions={<Badge variant="secondary" className="bg-emerald-100 text-emerald-700">FFmpeg · delogo</Badge>} />
-      <div className="grid grid-cols-2 gap-4">
-        <Card className="border-border"><CardContent className="p-4">
-          {!preview ? (
-            <label className="block cursor-pointer border-2 border-dashed border-border rounded-xl p-14 text-center hover:bg-muted/30 transition">
-              <input type="file" accept="video/*,image/*" onChange={onFile} className="hidden"/>
-              <div className="h-14 w-14 mx-auto rounded-xl bg-muted flex items-center justify-center mb-2"><Plus className="h-6 w-6 text-muted-foreground"/></div>
-              <div className="text-[14px] font-medium">Video veya görsel yükle</div>
-              <div className="text-[12px] text-muted-foreground mt-0.5">MP4, MOV, JPG, PNG · en fazla 100MB</div>
-            </label>
-          ) : (
+      <PageHeader title="Filigran Sil" subtitle="Gemini/Veo için matematiksel tersine çevirme, diğerleri için AI + FFmpeg" icon={Eraser} actions={<Badge variant="secondary" className="bg-emerald-100 text-emerald-700">Reverse Alpha Blending</Badge>} />
+
+      <div className="flex gap-1 p-1 rounded-lg bg-muted w-fit mb-4">
+        <button onClick={() => setMode('gemini')} className={`px-3 py-1.5 rounded text-[12.5px] font-medium transition ${mode==='gemini'?'bg-background shadow-sm':'text-muted-foreground'}`}>Gemini / Veo (pixel-perfect)</button>
+        <button onClick={() => setMode('manual')} className={`px-3 py-1.5 rounded text-[12.5px] font-medium transition ${mode==='manual'?'bg-background shadow-sm':'text-muted-foreground'}`}>Diğer (AI + FFmpeg)</button>
+      </div>
+
+      {mode === 'gemini' && (
+        <Card className="border-border overflow-hidden">
+          <CardHeader className="pb-2 flex flex-row items-center justify-between">
             <div>
-              {isVideo ? <video src={preview} controls className="w-full max-h-80 rounded-lg border border-border" /> : <img src={preview} alt="" className="w-full max-h-80 object-contain rounded-lg border border-border"/>}
-              <div className="mt-3 space-y-2">
-                <div className="text-[12px] text-muted-foreground">Filigran konumu</div>
-                <Select value={preset} onValueChange={setPreset}>
-                  <SelectTrigger className="h-9"><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="gemini_br">Gemini (sağ alt) — otomatik</SelectItem>
-                    <SelectItem value="bottom_right">Sağ alt köşe</SelectItem>
-                    <SelectItem value="bottom_left">Sol alt köşe</SelectItem>
-                    <SelectItem value="top_right">Sağ üst köşe</SelectItem>
-                  </SelectContent>
-                </Select>
-                <div className="flex gap-2">
-                  <Button onClick={process} disabled={loading} className="bg-foreground text-background hover:bg-foreground/90">
-                    {loading ? <Loader2 className="h-4 w-4 mr-1 animate-spin"/> : <Wand2 className="h-4 w-4 mr-1"/>}
-                    {loading ? 'İşleniyor…' : 'Filigranı Sil'}
-                  </Button>
-                  <Button variant="outline" onClick={()=>{setFile(null);setPreview(null);setResult(null);}}>Değiştir</Button>
+              <CardTitle className="text-[14.5px]">Gemini & Veo Filigran Silici</CardTitle>
+              <CardDescription className="text-[12px]">Matematiksel ters çevirme · Tam tarayıcıda · Kalite kaybı yok · Video destekli</CardDescription>
+            </div>
+            <Badge variant="secondary" className="bg-emerald-100 text-emerald-700">Sceneform · WASM</Badge>
+          </CardHeader>
+          <CardContent className="p-0">
+            <iframe src="https://geminiwatermark.io" className="w-full border-0" style={{ height: 900 }} title="Gemini Filigran Silici" allow="clipboard-read; clipboard-write" />
+          </CardContent>
+          <div className="p-3 text-[11.5px] text-muted-foreground border-t border-border">Not: Google'ın kullandığı alpha blending formülü matematiksel olarak tersine çevrilir. AI tahmini değil, orijinal pixel değerleri geri getirilir. Dosyalar cihazından çıkmaz.</div>
+        </Card>
+      )}
+
+      {mode === 'manual' && (
+        <div className="grid grid-cols-2 gap-4">
+          <Card className="border-border"><CardContent className="p-4">
+            {!preview ? (
+              <label className="block cursor-pointer border-2 border-dashed border-border rounded-xl p-14 text-center hover:bg-muted/30 transition">
+                <input type="file" accept="video/*,image/*" onChange={onFile} className="hidden"/>
+                <div className="h-14 w-14 mx-auto rounded-xl bg-muted flex items-center justify-center mb-2"><Plus className="h-6 w-6 text-muted-foreground"/></div>
+                <div className="text-[14px] font-medium">Video veya görsel yükle</div>
+                <div className="text-[12px] text-muted-foreground mt-0.5">Runway, Pika, Kling, Luma, Hailuo…</div>
+              </label>
+            ) : (
+              <div>
+                {isVideo ? <video src={preview} controls className="w-full max-h-80 rounded-lg border border-border" /> : <img src={preview} alt="" className="w-full max-h-80 object-contain rounded-lg border border-border"/>}
+                <div className="mt-3 space-y-2">
+                  <Select value={preset} onValueChange={setPreset}>
+                    <SelectTrigger className="h-9"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="auto">🤖 Otomatik (AI ile bul)</SelectItem>
+                      <SelectItem value="bottom_right">Sağ alt köşe</SelectItem>
+                      <SelectItem value="bottom_left">Sol alt köşe</SelectItem>
+                      <SelectItem value="top_right">Sağ üst köşe</SelectItem>
+                      <SelectItem value="top_left">Sol üst köşe</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <div className="flex gap-2">
+                    <Button onClick={process} disabled={loading} className="bg-foreground text-background hover:bg-foreground/90">
+                      {loading ? <Loader2 className="h-4 w-4 mr-1 animate-spin"/> : <Wand2 className="h-4 w-4 mr-1"/>}
+                      {loading ? 'İşleniyor…' : 'Filigranı Sil'}
+                    </Button>
+                    <Button variant="outline" onClick={()=>{setFile(null);setPreview(null);setResult(null);}}>Değiştir</Button>
+                  </div>
                 </div>
               </div>
-            </div>
-          )}
-        </CardContent></Card>
-        <Card className="border-border">
-          <CardHeader><CardTitle className="text-[14.5px]">Sonuç</CardTitle></CardHeader>
-          <CardContent>
-            {!result && !loading && <EmptyState title="Filigransız versiyon burada gözükecek" subtitle="Dosya yükle ve 'Filigranı Sil'e bas" icon={Eraser} />}
-            {loading && (
-              <div className="p-4 rounded-lg border border-border bg-muted/40">
-                <div className="flex items-center gap-2 text-[13px]"><Loader2 className="h-4 w-4 animate-spin"/>FFmpeg ile filigran siliniyor…</div>
-                <div className="mt-2 h-1 rounded-full overflow-hidden bg-muted"><div className="h-full bg-foreground shimmer" style={{width:'70%'}}/></div>
-                <div className="text-[11px] text-muted-foreground mt-2">Videonun uzunluğuna bağlı olarak 10-90 saniye sürebilir</div>
-              </div>
             )}
-            {result && (
-              <div className="space-y-3">
-                {result.is_image ? <img src={result.file_url} alt="" className="w-full max-h-72 object-contain rounded-lg border border-border" /> : <video src={result.file_url} controls className="w-full max-h-72 rounded-lg border border-border" />}
-                <div className="text-[12px] text-muted-foreground">Boyut: {result.size_mb} MB · {result.width}×{result.height} · Silinen bölge: {result.region.w}×{result.region.h} px</div>
-                <a href={result.file_url} download><Button className="w-full bg-foreground text-background hover:bg-foreground/90"><Download className="h-4 w-4 mr-2"/>Temiz Dosyayı İndir</Button></a>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-      </div>
+          </CardContent></Card>
+          <Card className="border-border">
+            <CardHeader><CardTitle className="text-[14.5px]">Sonuç</CardTitle></CardHeader>
+            <CardContent>
+              {!result && !loading && <EmptyState title="Filigransız versiyon burada gözükecek" subtitle="Bu mod Runway/Pika/Kling gibi filigranları için önerilir" icon={Eraser} />}
+              {loading && (
+                <div className="p-4 rounded-lg border border-border bg-muted/40">
+                  <div className="flex items-center gap-2 text-[13px]"><Loader2 className="h-4 w-4 animate-spin"/>{phase}</div>
+                  <div className="mt-2 h-1 rounded-full overflow-hidden bg-muted"><div className="h-full bg-foreground shimmer" style={{width:'70%'}}/></div>
+                </div>
+              )}
+              {result && (
+                <div className="space-y-3">
+                  {result.is_image ? <img src={result.file_url} alt="" className="w-full max-h-72 object-contain rounded-lg border border-border" /> : <video src={result.file_url} controls className="w-full max-h-72 rounded-lg border border-border" />}
+                  <div className="text-[11.5px] text-muted-foreground">
+                    <div>Boyut: {result.size_mb} MB · {result.width}×{result.height}</div>
+                    {result.detection?.label && <div>AI tespit: <span className="text-foreground font-medium">"{result.detection.label}"</span> · %{Math.round((result.detection.confidence||0)*100)} güven</div>}
+                  </div>
+                  <a href={result.file_url} download><Button className="w-full bg-foreground text-background hover:bg-foreground/90"><Download className="h-4 w-4 mr-2"/>İndir</Button></a>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+      )}
     </div>
   );
 }
@@ -1234,6 +1275,202 @@ function EnhancerPage() {
         </CardContent></Card>
       )}
       {!out && !loading && <EmptyState title="Görsel yükle veya URL yapıştır" subtitle="2× veya 4× büyüt, yüz iyileştirme opsiyonel" icon={Rocket} />}
+    </div>
+  );
+}
+
+/* ============= DEEP ANALYTICS (YouTube Studio'nun göstermediği) ============= */
+function DeepAnalyticsPage({ channel }) {
+  const [input, setInput] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [phase, setPhase] = useState('');
+  const [data, setData] = useState(null);
+  useEffect(() => { if (channel && !input) setInput('@' + (channel.customUrl?.replace('@','') || channel.id)); }, [channel]);
+  async function run() {
+    if (!input.trim()) return;
+    setLoading(true);
+    const phases = ['Son 50 video çekiliyor…', 'Başlık desenleri analiz ediliyor…', 'Yükleme zamanlaması hesaplanıyor…', 'AI derin içgörüler üretiyor…'];
+    let p = 0; setPhase(phases[0]);
+    const t = setInterval(() => { p = Math.min(p+1, phases.length-1); setPhase(phases[p]); }, 6000);
+    try { const d = await api('analytics/deep', { channelInput: input }); setData(d); toast.success('Derin analiz tamam'); }
+    catch(e) { toast.error(e.message); } finally { clearInterval(t); setLoading(false); setPhase(''); }
+  }
+  const maxDay = data ? Math.max(...data.uploadByDay.map(d=>d.avg_views), 1) : 1;
+  return (
+    <div>
+      <PageHeader title="Derin Analiz" subtitle="YouTube Studio'nun sana asla göstermediği metrikler ve içgörüler" icon={Cpu} actions={<Badge variant="secondary" className="bg-primary/10 text-primary">YENİ</Badge>} />
+      <Card className="border-border mb-4"><CardContent className="p-4 flex gap-2">
+        <div className="flex-1 relative"><Youtube className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-red-500"/><Input value={input} onChange={(e)=>setInput(e.target.value)} placeholder="Kanal URL / @handle / ID" className="h-11 pl-9" onKeyDown={(e)=>e.key==='Enter'&&run()}/></div>
+        <Button onClick={run} disabled={loading||!input.trim()} className="h-11 bg-foreground text-background hover:bg-foreground/90">{loading?<Loader2 className="h-4 w-4 animate-spin"/>:<><Wand2 className="h-4 w-4 mr-2"/>Analiz Et</>}</Button>
+      </CardContent></Card>
+      {loading && (
+        <div className="p-4 rounded-lg border border-border bg-muted/40 mb-4">
+          <div className="flex items-center gap-2 text-[13px]"><Loader2 className="h-4 w-4 animate-spin"/>{phase}</div>
+          <div className="mt-2 h-1 rounded-full overflow-hidden bg-muted"><div className="h-full bg-foreground shimmer" style={{width:'70%'}}/></div>
+        </div>
+      )}
+      {data && (
+        <div className="space-y-4">
+          {/* Header stats */}
+          <Card className="border-border"><CardContent className="p-4 flex items-center gap-3">
+            <img src={data.channel.thumbnail} className="h-12 w-12 rounded-full" alt=""/>
+            <div className="flex-1"><div className="text-[15px] font-semibold">{data.channel.title}</div><div className="text-[12px] text-muted-foreground">{data.channel.subscribers.toLocaleString('tr-TR')} abone · {data.metrics.totalVideos} son video analiz edildi</div></div>
+          </CardContent></Card>
+
+          {/* Hidden insights hero */}
+          <Card className="border-border bg-gradient-to-br from-muted/40 to-transparent">
+            <CardHeader className="pb-2"><CardTitle className="text-[15px] flex items-center gap-2"><Flame className="h-4 w-4 text-amber-500"/>YouTube Studio Bunları Göstermiyor</CardTitle></CardHeader>
+            <CardContent className="space-y-2">
+              {(data.insights?.hidden_insights || []).map((s,i)=>(
+                <div key={i} className="flex items-start gap-2 text-[13px] p-2.5 rounded-lg bg-background border border-border">
+                  <div className="h-5 w-5 rounded bg-foreground text-background text-[10px] font-bold flex items-center justify-center shrink-0 mt-0.5">{i+1}</div>
+                  <span>{s}</span>
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+
+          <div className="grid grid-cols-3 gap-3">
+            <StatCard icon={Eye} label="Ortalama Görüntülenme" value={data.metrics.avgViews.toLocaleString('tr-TR')} sub={`Medyan ${data.metrics.medianViews.toLocaleString('tr-TR')}`}/>
+            <StatCard icon={Flame} label="Etkileşim Oranı" value={`${data.metrics.engagement}%`} sub={`${data.metrics.avgLikes} beğeni · ${data.metrics.avgComments} yorum ort`}/>
+            <StatCard icon={Clock} label="Yükleme Aralığı" value={`${data.metrics.avgGap} gün`} sub="Video arası ortalama"/>
+          </div>
+
+          {/* Winning formula */}
+          <Card className="border-border">
+            <CardHeader className="pb-2"><CardTitle className="text-[14.5px]">Kazanan Başlık Formülü</CardTitle></CardHeader>
+            <CardContent>
+              <div className="text-[14px] p-3 rounded-lg bg-muted/50 border border-border font-medium">{data.insights?.title_formula_that_works}</div>
+              <div className="mt-3 grid grid-cols-4 gap-2">
+                {Object.entries(data.patterns).map(([k,v]) => (
+                  <div key={k} className="p-2 rounded-lg border border-border">
+                    <div className="text-[10.5px] uppercase text-muted-foreground">{{question:'Soru',number:'Sayı',listicle:'Liste',howto:'Nasıl',negative:'Negatif',emoji:'Emoji',allCaps:'BÜYÜK',brackets:'Parantez'}[k]||k}</div>
+                    <div className="text-[16px] font-semibold mt-0.5">{v}<span className="text-[11px] text-muted-foreground mono">/{data.metrics.totalVideos}</span></div>
+                  </div>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Upload day chart */}
+          <div className="grid grid-cols-2 gap-3">
+            <Card className="border-border">
+              <CardHeader className="pb-2"><CardTitle className="text-[14.5px]">Yükleme Gününe Göre Performans</CardTitle></CardHeader>
+              <CardContent>
+                <div className="space-y-1.5">
+                  {data.uploadByDay.map((d,i)=>(
+                    <div key={i} className="flex items-center gap-2 text-[12px]">
+                      <span className="w-8 text-muted-foreground">{d.day}</span>
+                      <div className="flex-1 h-5 rounded bg-muted overflow-hidden relative">
+                        <div className="h-full bg-foreground" style={{width:`${d.avg_views/maxDay*100}%`}}/>
+                      </div>
+                      <span className="mono text-[11px] w-24 text-right">{d.avg_views.toLocaleString('tr-TR')}</span>
+                      <span className="mono text-[10.5px] text-muted-foreground w-8">×{d.count}</span>
+                    </div>
+                  ))}
+                </div>
+                <div className="text-[11.5px] text-muted-foreground mt-3">Önerilen: <span className="text-foreground font-medium">{data.insights?.optimal_upload_day}, {data.insights?.optimal_upload_hour_tr}:00 TR</span></div>
+              </CardContent>
+            </Card>
+
+            <Card className="border-border">
+              <CardHeader className="pb-2"><CardTitle className="text-[14.5px]">Video Uzunluğu vs Görüntülenme</CardTitle></CardHeader>
+              <CardContent>
+                <div className="space-y-1.5">
+                  {data.durationAnalysis.map((d,i)=>{ const max = Math.max(...data.durationAnalysis.map(x=>x.avg_views),1); return (
+                    <div key={i} className="flex items-center gap-2 text-[12px]">
+                      <span className="w-24 text-muted-foreground">{d.bucket}</span>
+                      <div className="flex-1 h-5 rounded bg-muted overflow-hidden"><div className="h-full bg-foreground" style={{width:`${d.avg_views/max*100}%`}}/></div>
+                      <span className="mono text-[11px] w-24 text-right">{d.avg_views.toLocaleString('tr-TR')}</span>
+                    </div>
+                  );})}
+                </div>
+                <div className="text-[11.5px] text-muted-foreground mt-3">Önerilen süre: <span className="text-foreground font-medium">~{Math.floor((data.insights?.optimal_length_seconds||0)/60)}dk {(data.insights?.optimal_length_seconds||0)%60}sn</span></div>
+              </CardContent>
+            </Card>
+          </div>
+
+          {/* Outliers / Underperformers */}
+          <div className="grid grid-cols-2 gap-3">
+            <Card className="border-border">
+              <CardHeader className="pb-2"><CardTitle className="text-[14.5px] text-emerald-700">Patlayan Videolar</CardTitle></CardHeader>
+              <CardContent className="space-y-1.5">
+                {data.outliers.map((v,i)=>(
+                  <a key={i} href={`https://youtu.be/${v.id}`} target="_blank" rel="noreferrer" className="flex gap-2 p-1.5 rounded hover:bg-muted">
+                    <img src={v.thumbnail} className="h-10 w-16 rounded object-cover shrink-0" alt=""/>
+                    <div className="min-w-0 flex-1">
+                      <div className="text-[12px] font-medium line-clamp-2">{v.title}</div>
+                      <div className="text-[10.5px] text-muted-foreground mono">{v.views.toLocaleString('tr-TR')} · <span className="text-emerald-600 font-semibold">×{v.multiplier} ort</span></div>
+                    </div>
+                  </a>
+                ))}
+              </CardContent>
+            </Card>
+            <Card className="border-border">
+              <CardHeader className="pb-2"><CardTitle className="text-[14.5px] text-rose-700">Zayıf Performans</CardTitle></CardHeader>
+              <CardContent className="space-y-1.5">
+                {data.underperformers.map((v,i)=>(
+                  <a key={i} href={`https://youtu.be/${v.id}`} target="_blank" rel="noreferrer" className="flex gap-2 p-1.5 rounded hover:bg-muted">
+                    <img src={v.thumbnail} className="h-10 w-16 rounded object-cover shrink-0" alt=""/>
+                    <div className="min-w-0 flex-1">
+                      <div className="text-[12px] font-medium line-clamp-2">{v.title}</div>
+                      <div className="text-[10.5px] text-muted-foreground mono">{v.views.toLocaleString('tr-TR')}</div>
+                    </div>
+                  </a>
+                ))}
+              </CardContent>
+            </Card>
+          </div>
+
+          {/* Content gaps + next video prediction */}
+          <div className="grid grid-cols-2 gap-3">
+            <Card className="border-border">
+              <CardHeader className="pb-2"><CardTitle className="text-[14.5px]">Kaçırılan Konular</CardTitle></CardHeader>
+              <CardContent className="space-y-1.5">
+                {(data.insights?.content_gaps||[]).map((c,i)=><div key={i} className="flex items-start gap-2 text-[12.5px]"><Star className="h-3.5 w-3.5 text-amber-500 mt-0.5 shrink-0"/><span>{c}</span></div>)}
+              </CardContent>
+            </Card>
+            <Card className="border-border">
+              <CardHeader className="pb-2"><CardTitle className="text-[14.5px]">Bir Sonraki Video Önerisi</CardTitle></CardHeader>
+              <CardContent>
+                <div className="text-[14px] p-3 rounded-lg bg-primary/5 border border-primary/20 font-medium">{data.insights?.next_video_prediction}</div>
+                <CopyBtn text={data.insights?.next_video_prediction} label="Kopyala"/>
+              </CardContent>
+            </Card>
+          </div>
+
+          {/* Risks + playbook */}
+          <div className="grid grid-cols-2 gap-3">
+            <Card className="border-border">
+              <CardHeader className="pb-2"><CardTitle className="text-[14.5px] text-rose-700">Risk Sinyalleri</CardTitle></CardHeader>
+              <CardContent className="space-y-1.5">
+                {(data.insights?.risk_signals||[]).map((c,i)=><div key={i} className="text-[12.5px] p-2 rounded bg-rose-50 border border-rose-100">⚠️ {c}</div>)}
+              </CardContent>
+            </Card>
+            <Card className="border-border">
+              <CardHeader className="pb-2"><CardTitle className="text-[14.5px]">Öne Geçme Planı</CardTitle></CardHeader>
+              <CardContent className="space-y-1.5">
+                {(data.insights?.outperform_playbook||[]).map((c,i)=><div key={i} className="flex items-start gap-2 text-[12.5px]"><Rocket className="h-3.5 w-3.5 text-foreground mt-0.5 shrink-0"/><span>{c}</span></div>)}
+              </CardContent>
+            </Card>
+          </div>
+
+          {/* Keywords / Tags */}
+          <div className="grid grid-cols-2 gap-3">
+            <Card className="border-border"><CardHeader className="pb-2"><CardTitle className="text-[14.5px]">Başlıklardaki En Sık Kelimeler</CardTitle></CardHeader>
+              <CardContent className="flex flex-wrap gap-1.5">
+                {data.topKeywords.map((k,i)=><Badge key={i} variant="secondary" className="text-[11px]">{k.keyword} <span className="ml-1 opacity-60">×{k.count}</span></Badge>)}
+              </CardContent>
+            </Card>
+            <Card className="border-border"><CardHeader className="pb-2"><CardTitle className="text-[14.5px]">En Çok Kullanılan Etiketler</CardTitle></CardHeader>
+              <CardContent className="flex flex-wrap gap-1.5">
+                {data.topTags.length ? data.topTags.map((k,i)=><Badge key={i} variant="outline" className="text-[11px]">{k.tag} <span className="ml-1 opacity-60">×{k.count}</span></Badge>) : <div className="text-[12px] text-muted-foreground">Etiket bulunamadı</div>}
+              </CardContent>
+            </Card>
+          </div>
+        </div>
+      )}
+      {!data && !loading && <EmptyState title="Bir kanal seç" subtitle="Kendi kanalın veya rakip için derin analiz" icon={Cpu} />}
     </div>
   );
 }
@@ -1573,6 +1810,7 @@ function App() {
       case 'enhancer': return <EnhancerPage />;
       case 'trends': return <TrendsPage />;
       case 'analytics': return <AnalyticsPage title="Kanal Analizi" subtitle="Herhangi bir kanalı gerçek YouTube verisiyle analiz et" endpoint="analytics/channel" />;
+      case 'deep': return <DeepAnalyticsPage channel={channel} />;
       case 'competitor': return <AnalyticsPage title="Rakip Analizi" subtitle="Rakip kanalları incele, geride bırakma stratejisi al" endpoint="competitor/analyze" />;
       case 'revenue': return <RevenuePage channel={channel} />;
       case 'calendar': return <CalendarPage />;

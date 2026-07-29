@@ -77,6 +77,7 @@ const NAV_IG = [
     { key: 'ig_bio', label: 'Bio Optimizer', icon: Wand2 },
   ]},
   { group: 'Büyüme', items: [
+    { key: 'ig_audio', label: 'Ses Trendleri', icon: MessageSquare, badge: 'HOT' },
     { key: 'ig_hashtags', label: 'Hashtag Araştırma', icon: Hash },
     { key: 'ig_trends', label: 'Trend Kaşifi', icon: TrendingUp },
     { key: 'ig_competitor', label: 'Rakip Analizi', icon: Target },
@@ -205,17 +206,7 @@ function TopBar({ onCmdK, section }) {
         <ChevronRight className="h-3.5 w-3.5" />
         <span className="text-foreground font-medium">{section}</span>
       </div>
-      <button onClick={onCmdK} className="ml-auto flex items-center gap-2 h-9 px-3 rounded-lg border border-border hover:bg-muted/60 transition text-[13px] text-muted-foreground w-[320px]">
-        <Search className="h-4 w-4" />
-        <span>Ara veya komut çalıştır…</span>
-        <div className="ml-auto flex items-center gap-1">
-          <kbd className="h-5 px-1.5 rounded bg-muted text-[10px] mono">⌘</kbd>
-          <kbd className="h-5 px-1.5 rounded bg-muted text-[10px] mono">K</kbd>
-        </div>
-      </button>
-      <button className="h-9 w-9 rounded-lg border border-border flex items-center justify-center hover:bg-muted/60 relative">
-        <Bell className="h-4 w-4" />
-      </button>
+      <div className="ml-auto" />
       <Avatar className="h-9 w-9 ring-1 ring-border">
         <AvatarImage src="/logo.jpg" />
         <AvatarFallback>DK</AvatarFallback>
@@ -2155,9 +2146,15 @@ function IgDiscoverPage() {
                   </div>
                 </CardHeader>
                 <CardContent className="pl-5 space-y-2.5 text-[12.5px]">
-                  <div className="p-2.5 rounded-lg bg-gradient-to-r from-fuchsia-50 to-pink-50 border border-fuchsia-100">
-                    <div className="text-[10px] uppercase font-bold text-fuchsia-700 mb-0.5">🎯 Kanca (İlk 3sn)</div>
-                    <div className="font-semibold text-[13px]">"{idea.hook_first_3sec}"</div>
+                  {/* HOOK VARIANTS */}
+                  <div className="p-3 rounded-lg bg-gradient-to-br from-fuchsia-50 via-pink-50 to-orange-50 border border-fuchsia-100">
+                    <div className="text-[10px] uppercase font-bold text-fuchsia-700 mb-1.5">🎯 Hook Varyantları (İlk 3sn)</div>
+                    {(idea.hook_variants || [{framework:'', text: idea.hook_first_3sec || idea.primary_hook || ''}]).map((h, hi) => (
+                      <div key={hi} className={`p-2 rounded mb-1 last:mb-0 ${idea.primary_hook === h.text ? 'bg-white ring-1 ring-fuchsia-300' : 'bg-white/60'}`}>
+                        {h.framework && <div className="text-[9.5px] uppercase font-semibold text-fuchsia-600 mb-0.5">{h.framework}{idea.primary_hook === h.text ? ' · seçildi' : ''}</div>}
+                        <div className="font-semibold text-[12.5px]">"{h.text}"</div>
+                      </div>
+                    ))}
                   </div>
                   <div>
                     <div className="text-[10px] uppercase font-semibold text-muted-foreground mb-0.5">Konsept</div>
@@ -2172,8 +2169,12 @@ function IgDiscoverPage() {
                     </div>
                   )}
                   <div className="grid grid-cols-2 gap-2 text-[11.5px]">
-                    <div className="p-2 rounded bg-muted/40"><b>Ekran yazısı:</b> {idea.text_overlay}</div>
-                    <div className="p-2 rounded bg-muted/40"><b>Ses:</b> {idea.audio_style}</div>
+                    {idea.text_overlay_sequence?.length ? (
+                      <div className="p-2 rounded bg-muted/40 col-span-2"><b>Ekran yazıları:</b> {idea.text_overlay_sequence.map((t,i)=><Badge key={i} variant="outline" className="text-[10px] ml-1 mb-1">{t}</Badge>)}</div>
+                    ) : (
+                      <div className="p-2 rounded bg-muted/40"><b>Ekran yazısı:</b> {idea.text_overlay}</div>
+                    )}
+                    <div className="p-2 rounded bg-muted/40 col-span-2"><b>Ses:</b> {idea.audio_style}</div>
                   </div>
                   <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200">
                     <div className="text-[10px] uppercase font-bold text-amber-700 mb-0.5">💡 Neden Şimdi Viral Olur</div>
@@ -2182,6 +2183,18 @@ function IgDiscoverPage() {
                       <div className="text-[11px] text-muted-foreground mt-1"><b>Referans:</b> {idea.similar_viral_examples.join(' · ')}</div>
                     )}
                   </div>
+                  {/* CTA VARIANTS */}
+                  {idea.cta_variants?.length > 0 && (
+                    <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200">
+                      <div className="text-[10px] uppercase font-bold text-emerald-700 mb-1">🚀 CTA Varyantları</div>
+                      {idea.cta_variants.map((c, ci) => (
+                        <div key={ci} className={`p-2 rounded mb-1 last:mb-0 ${idea.primary_cta === c.text ? 'bg-white ring-1 ring-emerald-300' : 'bg-white/60'}`}>
+                          <div className="text-[9.5px] uppercase font-semibold text-emerald-700 mb-0.5">{c.type}{idea.primary_cta === c.text ? ' · seçildi' : ''}</div>
+                          <div className="text-[12px]">{c.text}</div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                   <div className="grid grid-cols-4 gap-1.5 text-center text-[10.5px]">
                     <div className="p-1.5 rounded bg-emerald-50 border border-emerald-100"><div className="font-bold text-emerald-700">{idea.estimated_reach}</div><div className="text-muted-foreground text-[9.5px]">Erişim</div></div>
                     <div className="p-1.5 rounded bg-blue-50 border border-blue-100"><div className="font-bold text-blue-700">{idea.save_rate_estimate}</div><div className="text-muted-foreground text-[9.5px]">Kaydetme</div></div>
@@ -2189,8 +2202,18 @@ function IgDiscoverPage() {
                     <div className="p-1.5 rounded bg-orange-50 border border-orange-100"><div className="font-bold text-orange-700">{idea.production_time_minutes}dk</div><div className="text-muted-foreground text-[9.5px]">Yapım</div></div>
                   </div>
                   <div className="text-[11.5px] text-muted-foreground border-t border-border pt-2"><b>Kitle:</b> {idea.target_audience}</div>
-                  {idea.caption_hint && (
-                    <div className="p-2 rounded bg-muted/30 text-[12px] italic">"{idea.caption_hint}"</div>
+                  {(idea.caption_hint?.opening_line || idea.caption_hint) && (
+                    <div className="p-2 rounded bg-muted/30 text-[12px]">
+                      <div className="text-[10px] uppercase font-semibold text-muted-foreground mb-0.5">Caption Önerisi</div>
+                      {typeof idea.caption_hint === 'string' ? (
+                        <div className="italic">"{idea.caption_hint}"</div>
+                      ) : (
+                        <>
+                          <div><b>Açılış:</b> {idea.caption_hint.opening_line}</div>
+                          <div className="mt-1"><b>Kapanış CTA:</b> {idea.caption_hint.closing_cta}</div>
+                        </>
+                      )}
+                    </div>
                   )}
                   <div className="flex flex-wrap gap-1 pt-1">
                     {(idea.hashtag_pack || []).map((h, idx) => <Badge key={idx} variant="secondary" className="text-[10px]">{h}</Badge>)}
@@ -2262,29 +2285,117 @@ function IgReelsPage() {
       {result?.ideas && (
         <div className="grid grid-cols-2 gap-4">
           {result.ideas.map((idea, i) => (
-            <Card key={i} className="border-border">
+            <Card key={i} className="border-border overflow-hidden">
+              <div className="h-1.5 w-full bg-gradient-to-r from-fuchsia-500 via-pink-500 to-orange-500" />
               <CardHeader className="pb-2">
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex-1">
-                    <div className="flex items-center gap-2 mb-1">
-                      <Badge variant="outline" className="text-[10px]">#{i+1}</Badge>
-                      <Badge className="bg-fuchsia-100 text-fuchsia-700 hover:bg-fuchsia-100 text-[10px]">Viral {idea.virality_score}/100</Badge>
+                    <div className="flex items-center gap-2 mb-1 flex-wrap">
+                      <Badge variant="outline" className="text-[10px]">#{idea.rank || i+1}</Badge>
+                      <Badge className="bg-fuchsia-600 hover:bg-fuchsia-600 text-white text-[10px]">🔥 {idea.virality_score}/100</Badge>
+                      <Badge className="bg-slate-800 hover:bg-slate-800 text-white text-[10px]">{idea.viral_format || 'Reels'}</Badge>
                       <Badge variant="outline" className="text-[10px]">{idea.difficulty}</Badge>
                     </div>
-                    <CardTitle className="text-[14px] leading-snug">{idea.concept}</CardTitle>
+                    <CardTitle className="text-[14.5px] leading-tight">{idea.title || idea.concept}</CardTitle>
                   </div>
                   <CopyBtn text={JSON.stringify(idea, null, 2)} label=""/>
                 </div>
               </CardHeader>
-              <CardContent className="space-y-2 text-[12.5px]">
-                <div><span className="text-muted-foreground text-[11px] uppercase font-semibold">Hook:</span> <span className="font-medium">{idea.hook}</span></div>
-                <div><span className="text-muted-foreground text-[11px] uppercase font-semibold">Senaryo:</span>
-                  <ul className="mt-1 space-y-0.5 pl-3">{(idea.script||[]).map((s,idx)=><li key={idx} className="text-[12px]">· <b>{s.time}</b> {s.action} <i className="text-muted-foreground">{s.voiceover}</i></li>)}</ul>
+              <CardContent className="space-y-2.5 text-[12.5px]">
+                {/* Hook Variants */}
+                {idea.hook_variants?.length > 0 ? (
+                  <div className="p-3 rounded-lg bg-gradient-to-br from-fuchsia-50 via-pink-50 to-orange-50 border border-fuchsia-100">
+                    <div className="text-[10px] uppercase font-bold text-fuchsia-700 mb-1.5">🎯 Hook Varyantları (İlk 3sn)</div>
+                    {idea.hook_variants.map((h, hi) => (
+                      <div key={hi} className={`p-2 rounded mb-1 last:mb-0 ${idea.primary_hook === h.text ? 'bg-white ring-1 ring-fuchsia-300' : 'bg-white/60'}`}>
+                        <div className="text-[9.5px] uppercase font-semibold text-fuchsia-600 mb-0.5">{h.framework}{idea.primary_hook === h.text ? ' · seçildi' : ''}</div>
+                        <div className="font-semibold text-[12.5px]">"{h.text}"</div>
+                      </div>
+                    ))}
+                  </div>
+                ) : idea.hook ? (
+                  <div className="p-2.5 rounded-lg bg-fuchsia-50 border border-fuchsia-100">
+                    <div className="text-[10px] uppercase font-bold text-fuchsia-700 mb-0.5">Hook</div>
+                    <div className="font-semibold">"{idea.hook}"</div>
+                  </div>
+                ) : null}
+                {/* Concept */}
+                <div>
+                  <div className="text-[10px] uppercase font-semibold text-muted-foreground mb-0.5">Konsept</div>
+                  <div>{idea.concept}</div>
                 </div>
-                <div><span className="text-muted-foreground text-[11px] uppercase font-semibold">Ses:</span> {idea.trending_audio_suggestion}</div>
-                <div className="p-2 rounded bg-muted/40"><span className="text-muted-foreground text-[11px] uppercase font-semibold block mb-0.5">Caption:</span>{idea.caption}</div>
-                <div className="flex flex-wrap gap-1">{(idea.hashtags||[]).map((h,idx)=><Badge key={idx} variant="secondary" className="text-[10px]">{h}</Badge>)}</div>
-                <div className="text-[11.5px] text-muted-foreground pt-1 border-t border-border"><b>Neden viral:</b> {idea.why_works} · Erişim: {idea.estimated_reach}</div>
+                {/* Script */}
+                {idea.script?.length > 0 && (
+                  <div>
+                    <div className="text-[10px] uppercase font-semibold text-muted-foreground mb-1">Senaryo Zaman Çizelgesi</div>
+                    <div className="space-y-1">
+                      {idea.script.map((s, idx) => (
+                        <div key={idx} className="p-1.5 rounded bg-muted/40 text-[11.5px]">
+                          <b className="text-fuchsia-700">{s.time}</b> — {s.action}
+                          {s.voiceover && <div className="italic text-muted-foreground text-[11px] mt-0.5">🎤 {s.voiceover}</div>}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                {/* Text overlays + Audio */}
+                {idea.text_overlay_sequence?.length > 0 && (
+                  <div className="p-2 rounded bg-muted/40">
+                    <div className="text-[10px] uppercase font-semibold text-muted-foreground mb-1">Ekran Yazıları</div>
+                    <div className="flex flex-wrap gap-1">
+                      {idea.text_overlay_sequence.map((t, ti) => <Badge key={ti} variant="outline" className="text-[10px]">{t}</Badge>)}
+                    </div>
+                  </div>
+                )}
+                {idea.trending_audio_suggestion && (
+                  <div className="p-2 rounded-lg bg-slate-900 text-white">
+                    <div className="text-[10px] uppercase font-bold text-orange-300 mb-0.5">🎵 Ses Önerisi</div>
+                    <div className="text-[12.5px]">{idea.trending_audio_suggestion}</div>
+                  </div>
+                )}
+                {/* CTA Variants */}
+                {idea.cta_variants?.length > 0 && (
+                  <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200">
+                    <div className="text-[10px] uppercase font-bold text-emerald-700 mb-1.5">🚀 CTA Varyantları</div>
+                    {idea.cta_variants.map((c, ci) => (
+                      <div key={ci} className="p-2 rounded mb-1 last:mb-0 bg-white/70">
+                        <div className="text-[9.5px] uppercase font-semibold text-emerald-700 mb-0.5">{c.type}</div>
+                        <div className="text-[12px]">{c.text}</div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {/* Caption */}
+                {idea.caption && (
+                  <div className="p-2.5 rounded-lg bg-muted/30">
+                    <div className="text-[10px] uppercase font-semibold text-muted-foreground mb-0.5">Post Caption</div>
+                    {typeof idea.caption === 'string' ? (
+                      <div className="text-[12.5px] whitespace-pre-wrap">{idea.caption}</div>
+                    ) : (
+                      <>
+                        <div className="text-[12.5px] font-semibold">{idea.caption.hook_line}</div>
+                        <div className="text-[12px] mt-1 whitespace-pre-wrap">{idea.caption.body}</div>
+                        <div className="text-[12px] mt-1.5 italic text-fuchsia-700">→ {idea.caption.cta_final}</div>
+                      </>
+                    )}
+                  </div>
+                )}
+                {/* Hashtags */}
+                {idea.hashtags?.length > 0 && (
+                  <div className="flex flex-wrap gap-1 pt-1">
+                    {idea.hashtags.map((h,idx)=><Badge key={idx} variant="secondary" className="text-[10px]">{h}</Badge>)}
+                  </div>
+                )}
+                {/* Metrics */}
+                <div className="grid grid-cols-4 gap-1.5 text-center text-[10.5px] border-t border-border pt-2">
+                  <div className="p-1.5 rounded bg-emerald-50 border border-emerald-100"><div className="font-bold text-emerald-700">{idea.estimated_reach}</div><div className="text-muted-foreground text-[9.5px]">Erişim</div></div>
+                  <div className="p-1.5 rounded bg-blue-50 border border-blue-100"><div className="font-bold text-blue-700">{idea.save_potential || '—'}</div><div className="text-muted-foreground text-[9.5px]">Kaydetme</div></div>
+                  <div className="p-1.5 rounded bg-purple-50 border border-purple-100"><div className="font-bold text-purple-700">{idea.share_potential || '—'}</div><div className="text-muted-foreground text-[9.5px]">Paylaşım</div></div>
+                  <div className="p-1.5 rounded bg-orange-50 border border-orange-100"><div className="font-bold text-orange-700">{idea.production_time_minutes || '—'}dk</div><div className="text-muted-foreground text-[9.5px]">Yapım</div></div>
+                </div>
+                {idea.why_works && (
+                  <div className="text-[11.5px] text-muted-foreground border-t border-border pt-2"><b>💡 Neden çalışır:</b> {idea.why_works}</div>
+                )}
               </CardContent>
             </Card>
           ))}
@@ -2520,6 +2631,250 @@ function IgHashtagsPage() {
   );
 }
 
+function IgAudioPage() {
+  const [niche, setNiche] = useState('');
+  const [mood, setMood] = useState('');
+  const [contentType, setContentType] = useState('reels');
+  const [count, setCount] = useState(12);
+  const [loading, setLoading] = useState(false);
+  const [result, setResult] = useState(null);
+
+  async function scan() {
+    if (!niche) return toast.error('Niş gir');
+    setLoading(true);
+    setResult(null);
+    try {
+      const d = await api('instagram/audio/scan', { niche, mood, contentType, count: Number(count) });
+      setResult(d);
+      toast.success(`${d.audio_recommendations?.length || 0} ses önerisi hazır`);
+    } catch (e) { toast.error(e.message); } finally { setLoading(false); }
+  }
+
+  const CATEGORY_COLORS = {
+    'Narrator': 'from-slate-700 to-slate-900',
+    'TR Trap': 'from-fuchsia-600 to-purple-700',
+    'Meme': 'from-yellow-500 to-orange-500',
+    'Nostalji': 'from-amber-500 to-red-600',
+    'ASMR': 'from-teal-500 to-cyan-600',
+    'Cinematic': 'from-indigo-700 to-slate-900',
+    'Retro': 'from-pink-500 to-rose-600',
+    'Chill': 'from-sky-500 to-indigo-500',
+  };
+  const catColor = (c) => CATEGORY_COLORS[c] || 'from-fuchsia-500 to-pink-600';
+
+  return (
+    <div>
+      <PageHeader
+        title="Ses Trendleri (Deep Scan)"
+        subtitle="Netflix belgesel narrator, TR trap, meme cut, nostalji akımı — spesifik referanslı ses önerileri"
+        icon={MessageSquare}
+        actions={<Badge className="bg-gradient-to-r from-fuchsia-600 via-pink-600 to-orange-500 text-white hover:opacity-90">Audio Intelligence</Badge>}
+      />
+
+      <Card className="border-border mb-5">
+        <CardContent className="p-4 grid grid-cols-5 gap-3">
+          <Input placeholder="Niş (örn: kebap, moda, fitness)" value={niche} onChange={(e) => setNiche(e.target.value)} className="h-11 col-span-2" onKeyDown={(e) => e.key === 'Enter' && scan()} />
+          <Select value={mood || 'all'} onValueChange={(v) => setMood(v === 'all' ? '' : v)}>
+            <SelectTrigger className="h-11"><SelectValue placeholder="Mood (opsiyonel)" /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Karışık</SelectItem>
+              <SelectItem value="dramatik">Dramatik</SelectItem>
+              <SelectItem value="chill">Chill</SelectItem>
+              <SelectItem value="enerjik">Enerjik</SelectItem>
+              <SelectItem value="nostaljik">Nostaljik</SelectItem>
+              <SelectItem value="komik">Komik</SelectItem>
+              <SelectItem value="otoriter">Otoriter</SelectItem>
+            </SelectContent>
+          </Select>
+          <Select value={String(count)} onValueChange={(v) => setCount(Number(v))}>
+            <SelectTrigger className="h-11"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="6">6 ses</SelectItem>
+              <SelectItem value="12">12 ses</SelectItem>
+              <SelectItem value="20">20 ses</SelectItem>
+            </SelectContent>
+          </Select>
+          <Button onClick={scan} disabled={loading} className="h-11 bg-gradient-to-r from-fuchsia-600 to-pink-600 text-white hover:opacity-90 font-semibold">
+            {loading ? <><Loader2 className="h-4 w-4 animate-spin mr-2" />Taranıyor...</> : <><Flame className="h-4 w-4 mr-2" />Ses Tara</>}
+          </Button>
+        </CardContent>
+      </Card>
+
+      {loading && (
+        <div className="grid grid-cols-2 gap-4">
+          {[...Array(4)].map((_, i) => (
+            <Card key={i} className="border-border animate-pulse">
+              <CardContent className="p-4 space-y-2">
+                <div className="h-4 bg-muted rounded w-3/4"></div>
+                <div className="h-3 bg-muted rounded"></div>
+                <div className="h-3 bg-muted rounded w-5/6"></div>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      )}
+
+      {result && !loading && (
+        <div className="space-y-5">
+          {/* Market pulse */}
+          {result.audio_market_pulse && (
+            <Card className="border-fuchsia-200 bg-gradient-to-r from-fuchsia-50/60 via-pink-50/40 to-orange-50/40">
+              <CardContent className="p-4">
+                <div className="flex items-start gap-3">
+                  <div className="h-9 w-9 rounded-lg bg-white flex items-center justify-center shrink-0"><TrendingUp className="h-4 w-4 text-fuchsia-600" /></div>
+                  <div className="flex-1">
+                    <div className="text-[11px] uppercase font-semibold text-fuchsia-700 mb-1">Ses Pazar Nabzı</div>
+                    <div className="text-[13.5px]">{result.audio_market_pulse}</div>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
+          {/* Categories */}
+          {result.top_categories?.length > 0 && (
+            <Card className="border-border">
+              <CardHeader className="pb-2"><CardTitle className="text-[14px]">Kategori Nabzı</CardTitle></CardHeader>
+              <CardContent className="grid grid-cols-4 gap-2">
+                {result.top_categories.map((c, i) => (
+                  <div key={i} className={`p-3 rounded-lg border ${c.current_status === 'patlıyor' ? 'border-emerald-300 bg-emerald-50/40' : c.current_status === 'düşüşte' ? 'border-red-200 bg-red-50/30' : 'border-border bg-muted/20'}`}>
+                    <div className="text-[13px] font-semibold">{c.category}</div>
+                    <div className={`text-[11px] font-semibold mt-0.5 ${c.current_status === 'patlıyor' ? 'text-emerald-700' : c.current_status === 'düşüşte' ? 'text-red-600' : 'text-muted-foreground'}`}>{c.current_status === 'patlıyor' ? '🔥 patlıyor' : c.current_status === 'düşüşte' ? '⬇️ düşüşte' : '➖ sabit'}</div>
+                    <div className="text-[11px] text-muted-foreground mt-1.5">{c.best_for}</div>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          )}
+
+          {/* Netflix documentary wave (featured) */}
+          {result.netflix_documentary_wave && (
+            <Card className="border-slate-800 bg-gradient-to-br from-slate-900 to-slate-800 text-white overflow-hidden relative">
+              <div className="absolute top-0 right-0 opacity-10 text-[120px] leading-none">🎬</div>
+              <CardContent className="p-5 relative">
+                <div className="text-[10.5px] uppercase font-bold text-red-400 tracking-wide mb-1.5">🎥 Netflix Belgesel Akımı</div>
+                <div className="text-[16px] font-bold mb-2">Bu Ay TR'de Patlayan Ses Dalgası</div>
+                <div className="text-[13px] opacity-90 mb-3">{result.netflix_documentary_wave.status}</div>
+                <div className="p-3 rounded-lg bg-white/10 mb-2">
+                  <div className="text-[10px] uppercase font-semibold text-red-300 mb-1">Nasıl Bu Nişe Uyarlanır</div>
+                  <div className="text-[13px]">{result.netflix_documentary_wave.how_to_ride}</div>
+                </div>
+                {result.netflix_documentary_wave.example_hook && (
+                  <div className="p-3 rounded-lg bg-red-500/20 border border-red-500/30">
+                    <div className="text-[10px] uppercase font-semibold text-red-300 mb-1">Örnek Hook (Bu Ses ile)</div>
+                    <div className="text-[14px] font-semibold italic">"{result.netflix_documentary_wave.example_hook}"</div>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          )}
+
+          {/* Audio recommendations grid */}
+          <div>
+            <div className="text-[16px] font-semibold mb-3">🎵 Ses Önerileri ({result.audio_recommendations?.length || 0})</div>
+            <div className="grid grid-cols-2 gap-4">
+              {(result.audio_recommendations || []).map((a, i) => (
+                <Card key={i} className="border-border relative overflow-hidden hover:shadow-lg transition-shadow">
+                  <div className={`h-1.5 w-full bg-gradient-to-r ${catColor(a.category)}`} />
+                  <CardHeader className="pb-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex-1">
+                        <div className="flex items-center gap-1.5 mb-1 flex-wrap">
+                          <Badge variant="outline" className="text-[10px]">#{a.rank || i + 1}</Badge>
+                          <Badge className={`bg-gradient-to-r ${catColor(a.category)} text-white hover:opacity-90 text-[10px]`}>{a.category}</Badge>
+                          <Badge className="bg-fuchsia-600 hover:bg-fuchsia-600 text-white text-[10px]">🔥 {a.virality_potential}</Badge>
+                          <Badge variant="outline" className="text-[10px]">{a.vibe_mood}</Badge>
+                        </div>
+                        <CardTitle className="text-[14.5px] leading-tight">{a.name}</CardTitle>
+                      </div>
+                      <CopyBtn text={`${a.name}\n\nReferans: ${a.specific_reference}\nMood: ${a.vibe_mood}\n\nÖrnek Hook: ${a.example_hook_pairing}\n\nAdaptasyon: ${a.adaptation_for_niche}`} label="" />
+                    </div>
+                  </CardHeader>
+                  <CardContent className="space-y-2.5 text-[12.5px]">
+                    <div className="p-2.5 rounded-lg bg-slate-900 text-white">
+                      <div className="text-[10px] uppercase font-bold text-orange-300 mb-1">🎯 Spesifik Referans</div>
+                      <div className="text-[13px] font-semibold">{a.specific_reference}</div>
+                    </div>
+                    {a.similar_to_viral_examples?.length > 0 && (
+                      <div className="p-2 rounded-lg bg-muted/40">
+                        <div className="text-[10px] uppercase font-semibold text-muted-foreground mb-1">Benzeri Viral Örnekler</div>
+                        <div className="space-y-0.5">
+                          {a.similar_to_viral_examples.map((e, ei) => <div key={ei} className="text-[12px]">· {e}</div>)}
+                        </div>
+                      </div>
+                    )}
+                    <div className="p-2.5 rounded-lg bg-fuchsia-50 border border-fuchsia-200">
+                      <div className="text-[10px] uppercase font-bold text-fuchsia-700 mb-0.5">🎣 Hook Eşleşmesi</div>
+                      <div className="text-[13px] font-semibold italic">"{a.example_hook_pairing}"</div>
+                    </div>
+                    <div className="p-2 rounded-lg bg-emerald-50 border border-emerald-200">
+                      <div className="text-[10px] uppercase font-bold text-emerald-700 mb-0.5">🧬 Bu Niş İçin Adaptasyon</div>
+                      <div className="text-[12px]">{a.adaptation_for_niche}</div>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 text-[11.5px]">
+                      <div className="p-2 rounded bg-muted/30"><b>Ne zaman kullan:</b> {a.when_to_use}</div>
+                      <div className="p-2 rounded bg-muted/30"><b>Süre:</b> {a.duration_recommendation}</div>
+                    </div>
+                    <div className="flex items-center justify-between text-[11px] text-muted-foreground border-t border-border pt-2">
+                      <span>📅 {a.trend_lifespan_days} gün ömür</span>
+                      <span>💭 {a.cultural_context}</span>
+                    </div>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          </div>
+
+          {/* Underrated gems */}
+          {result.underrated_audio_gems?.length > 0 && (
+            <Card className="border-amber-300 bg-amber-50/40">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-[14px]">💎 Az Kullanılan Fırsatlar</CardTitle>
+                <CardDescription className="text-[11.5px]">Rakipler henüz görmedi</CardDescription>
+              </CardHeader>
+              <CardContent className="grid grid-cols-3 gap-2">
+                {result.underrated_audio_gems.map((g, i) => (
+                  <div key={i} className="p-2.5 rounded-lg bg-white border border-amber-200">
+                    <div className="text-[13px] font-semibold">{g.name}</div>
+                    <div className="text-[11px] text-muted-foreground mt-0.5">{g.why}</div>
+                    <div className="text-[11.5px] mt-1.5 text-amber-700"><b>Uygunluk:</b> {g.niche_fit}</div>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          )}
+
+          {/* Avoid + Mix tip */}
+          <div className="grid grid-cols-2 gap-3">
+            {result.sounds_to_avoid_now?.length > 0 && (
+              <Card className="border-red-200 bg-red-50/40">
+                <CardHeader className="pb-2"><CardTitle className="text-[14px]">⛔ Kaçınılacak Sesler</CardTitle></CardHeader>
+                <CardContent className="text-[12.5px] space-y-1">
+                  {result.sounds_to_avoid_now.map((s, i) => <div key={i}>· {s}</div>)}
+                </CardContent>
+              </Card>
+            )}
+            {result.mix_recommendation && (
+              <Card className="border-fuchsia-300 bg-fuchsia-50/40">
+                <CardHeader className="pb-2"><CardTitle className="text-[14px]">🎛️ Pro Miks Önerisi</CardTitle></CardHeader>
+                <CardContent className="text-[12.5px]">{result.mix_recommendation}</CardContent>
+              </Card>
+            )}
+          </div>
+        </div>
+      )}
+
+      {!result && !loading && (
+        <EmptyState
+          title="Niş gir → viral ses referanslarını al"
+          subtitle="Netflix belgesel narrator, TR trap, meme cut, nostalji, ASMR — hepsi spesifik referanslarla"
+          icon={MessageSquare}
+        />
+      )}
+    </div>
+  );
+}
+
 function IgTrendsPage() {
   const [niche, setNiche] = useState('genel');
   const [loading, setLoading] = useState(false);
@@ -2531,24 +2886,76 @@ function IgTrendsPage() {
   }
   return (
     <div>
-      <PageHeader title="Instagram Trend Kaşifi" subtitle="Yükselen formatlar, sesler, hashtag'ler ve içerik açıları" icon={TrendingUp} />
-      <Card className="border-border mb-5"><CardContent className="p-4 flex gap-3"><Input placeholder="Niş (örn: moda, teknoloji, yemek)" value={niche} onChange={(e)=>setNiche(e.target.value)} className="h-10 max-w-md"/><Button onClick={explore} disabled={loading} className="h-10 bg-foreground text-background hover:bg-foreground/90">{loading?<Loader2 className="h-4 w-4 animate-spin"/>:<><Flame className="h-4 w-4 mr-1"/>Trendleri Getir</>}</Button></CardContent></Card>
+      <PageHeader title="Instagram Trend Kaşifi" subtitle="Yükselen formatlar, spesifik ses referansları, hashtag ve kültürel akımlar" icon={TrendingUp} />
+      <Card className="border-border mb-5"><CardContent className="p-4 flex gap-3">
+        <Input placeholder="Niş (örn: moda, teknoloji, yemek)" value={niche} onChange={(e)=>setNiche(e.target.value)} className="h-10 max-w-md" onKeyDown={(e)=>e.key==='Enter'&&explore()}/>
+        <Button onClick={explore} disabled={loading} className="h-10 bg-foreground text-background hover:bg-foreground/90">{loading?<Loader2 className="h-4 w-4 animate-spin"/>:<><Flame className="h-4 w-4 mr-1"/>Trendleri Getir</>}</Button>
+      </CardContent></Card>
       {result && (
-        <div className="grid grid-cols-2 gap-4">
-          <Card className="border-border"><CardHeader><CardTitle className="text-[14px]">🔥 Yükselen Formatlar</CardTitle></CardHeader><CardContent className="space-y-2">
-            {(result.trending_formats||[]).map((f,i)=><div key={i} className="p-2.5 rounded-lg border border-border text-[12.5px]"><div className="flex items-center justify-between mb-0.5"><b>{f.format}</b><Badge className="bg-fuchsia-100 text-fuchsia-700 hover:bg-fuchsia-100 text-[10px]">V{f.virality}</Badge></div><div className="text-muted-foreground text-[11.5px]">{f.description}</div></div>)}
-          </CardContent></Card>
-          <Card className="border-border"><CardHeader><CardTitle className="text-[14px]">🎵 Ses Trendleri</CardTitle></CardHeader><CardContent className="space-y-2">
-            {(result.trending_audio_styles||[]).map((a,i)=><div key={i} className="p-2.5 rounded-lg border border-border text-[12.5px]"><b>{a.style}</b><div className="text-[11.5px] text-muted-foreground">İçin: {a.best_for} · Örnek: {a.example}</div></div>)}
-          </CardContent></Card>
-          <Card className="border-border"><CardHeader><CardTitle className="text-[14px]"># Yükselen Etiketler</CardTitle></CardHeader><CardContent className="flex flex-wrap gap-1.5">
-            {(result.hot_hashtags||[]).map((h,i)=><Badge key={i} variant="secondary" className="text-[11px]">{h.tag} <span className="ml-1 text-emerald-600">{h.growth}</span></Badge>)}
-          </CardContent></Card>
-          <Card className="border-border"><CardHeader><CardTitle className="text-[14px]">📈 İçerik Açıları</CardTitle></CardHeader><CardContent className="space-y-2">
-            {(result.content_angles_rising||[]).map((c,i)=><div key={i} className="p-2.5 rounded-lg border border-border text-[12.5px]"><div className="flex items-center justify-between"><b>{c.angle}</b><Badge variant="outline" className="text-[10px]">{c.score}/100</Badge></div><div className="text-[11.5px] text-muted-foreground">Nişler: {(c.niches_working||[]).join(', ')}</div></div>)}
-          </CardContent></Card>
-          {result.declining_formats?.length ? <Card className="border-red-200 bg-red-50/40 col-span-2"><CardContent className="p-3 text-[12.5px]"><b>⬇️ Düşüşteki formatlar:</b> {result.declining_formats.join(', ')}</CardContent></Card> : null}
-          {result.seasonal_opportunities?.length ? <Card className="border-border col-span-2"><CardHeader><CardTitle className="text-[14px]">📅 Sezonluk Fırsatlar</CardTitle></CardHeader><CardContent className="grid grid-cols-3 gap-2 text-[12.5px]">{result.seasonal_opportunities.map((s,i)=><div key={i} className="p-2 rounded border border-border"><b>{s.topic}</b><div className="text-[11px] text-muted-foreground">{s.peak_period}</div></div>)}</CardContent></Card> : null}
+        <div className="space-y-4">
+          {result.market_pulse && (
+            <Card className="border-fuchsia-200 bg-gradient-to-r from-fuchsia-50/60 to-orange-50/40">
+              <CardContent className="p-4 text-[13.5px]"><b className="text-fuchsia-700">Pazar Nabzı: </b>{result.market_pulse}</CardContent>
+            </Card>
+          )}
+          <div className="grid grid-cols-2 gap-4">
+            <Card className="border-border"><CardHeader><CardTitle className="text-[14px]">🔥 Yükselen Formatlar</CardTitle></CardHeader><CardContent className="space-y-2">
+              {(result.trending_formats||[]).map((f,i)=>(
+                <div key={i} className="p-2.5 rounded-lg border border-border text-[12.5px]">
+                  <div className="flex items-center justify-between mb-0.5"><b>{f.format}</b><Badge className="bg-fuchsia-100 text-fuchsia-700 hover:bg-fuchsia-100 text-[10px]">V{f.virality}</Badge></div>
+                  <div className="text-muted-foreground text-[11.5px]">{f.description}</div>
+                  {f.example_creator && <div className="text-[11px] mt-1"><b>Örnek:</b> {f.example_creator}</div>}
+                  {f.how_to_adapt && <div className="text-[11px] mt-0.5 text-emerald-700"><b>Adapt:</b> {f.how_to_adapt}</div>}
+                </div>
+              ))}
+            </CardContent></Card>
+            <Card className="border-border"><CardHeader><CardTitle className="text-[14px]">🎵 Ses Trendleri</CardTitle></CardHeader><CardContent className="space-y-2">
+              {(result.trending_audio_styles||[]).map((a,i)=>(
+                <div key={i} className="p-2.5 rounded-lg border border-border text-[12.5px]">
+                  <div className="flex items-center gap-1.5 mb-0.5"><b className="text-[13px]">{a.style}</b><Badge variant="outline" className="text-[10px]">{a.vibe}</Badge></div>
+                  {a.reference && <div className="text-[11px] mt-1"><b>Referans:</b> {a.reference}</div>}
+                  <div className="text-[11px] text-muted-foreground mt-0.5"><b>İçin:</b> {a.best_for}</div>
+                  {a.how_to_adapt && <div className="text-[11px] mt-0.5 text-emerald-700"><b>Adapt:</b> {a.how_to_adapt}</div>}
+                </div>
+              ))}
+            </CardContent></Card>
+            <Card className="border-border"><CardHeader><CardTitle className="text-[14px]"># Yükselen Etiketler</CardTitle></CardHeader><CardContent className="space-y-1.5">
+              {(result.hot_hashtags||[]).map((h,i)=>(
+                <div key={i} className="flex items-center justify-between p-1.5 rounded border border-border text-[12px]">
+                  <span className="font-semibold">{h.tag}</span>
+                  <div className="flex items-center gap-2">
+                    <span className="text-emerald-600 font-semibold text-[11px]">{h.growth}</span>
+                  </div>
+                </div>
+              ))}
+            </CardContent></Card>
+            <Card className="border-border"><CardHeader><CardTitle className="text-[14px]">📈 İçerik Açıları</CardTitle></CardHeader><CardContent className="space-y-2">
+              {(result.content_angles_rising||[]).map((c,i)=><div key={i} className="p-2.5 rounded-lg border border-border text-[12.5px]">
+                <div className="flex items-center justify-between"><b>{c.angle}</b><Badge variant="outline" className="text-[10px]">{c.score}/100</Badge></div>
+                <div className="text-[11px] text-muted-foreground">Nişler: {(c.niches_working||[]).join(', ')}</div>
+                {c.hook_example && <div className="text-[11.5px] mt-1 italic text-fuchsia-700">💬 "{c.hook_example}"</div>}
+              </div>)}
+            </CardContent></Card>
+            {result.cultural_references_hot?.length > 0 && (
+              <Card className="border-border col-span-2 bg-gradient-to-br from-slate-900 to-slate-800 text-white">
+                <CardHeader><CardTitle className="text-[14px] text-white">🎭 Sıcak Kültürel Referanslar</CardTitle><CardDescription className="text-white/70 text-[11.5px]">Bu ay TR internetinin konuştuğu şeyler</CardDescription></CardHeader>
+                <CardContent className="grid grid-cols-2 gap-2">
+                  {result.cultural_references_hot.map((r,i)=>(
+                    <div key={i} className="p-3 rounded-lg bg-white/10 text-[12.5px]">
+                      <div className="font-semibold mb-0.5">{r.reference}</div>
+                      <div className="text-white/80 text-[11.5px]">Nasıl: {r.how_to_use}</div>
+                      {r.example && <div className="mt-1.5 italic text-orange-200 text-[11.5px]">"{r.example}"</div>}
+                    </div>
+                  ))}
+                </CardContent>
+              </Card>
+            )}
+            {result.algo_signals && (
+              <Card className="border-emerald-200 bg-emerald-50/30 col-span-2"><CardContent className="p-3 text-[12.5px]"><b>🤖 Algoritma Sinyalleri: </b>{result.algo_signals}</CardContent></Card>
+            )}
+            {result.declining_formats?.length ? <Card className="border-red-200 bg-red-50/40 col-span-2"><CardContent className="p-3 text-[12.5px]"><b>⬇️ Düşüşteki formatlar:</b> {result.declining_formats.join(', ')}</CardContent></Card> : null}
+            {result.seasonal_opportunities?.length ? <Card className="border-border col-span-2"><CardHeader><CardTitle className="text-[14px]">📅 Sezonluk Fırsatlar</CardTitle></CardHeader><CardContent className="grid grid-cols-3 gap-2 text-[12.5px]">{result.seasonal_opportunities.map((s,i)=><div key={i} className="p-2 rounded border border-border"><b>{s.topic}</b><div className="text-[11px] text-muted-foreground">{s.peak_period}</div>{s.content_idea && <div className="text-[11px] mt-1 italic">💡 {s.content_idea}</div>}</div>)}</CardContent></Card> : null}
+          </div>
         </div>
       )}
     </div>
@@ -2880,6 +3287,7 @@ function App() {
         case 'ig_bio': return <IgBioPage />;
         case 'ig_hashtags': return <IgHashtagsPage />;
         case 'ig_trends': return <IgTrendsPage />;
+        case 'ig_audio': return <IgAudioPage />;
         case 'ig_competitor': return <IgCompetitorPage />;
         case 'ig_clients': return <IgClientsPage />;
         case 'ig_report': return <IgReportPage />;

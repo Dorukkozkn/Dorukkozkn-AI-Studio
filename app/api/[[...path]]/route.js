@@ -12,6 +12,110 @@ export const dynamic = 'force-dynamic';
 function ok(data, init) { return NextResponse.json(data, init); }
 function err(message, status = 500) { return NextResponse.json({ error: message }, { status }); }
 
+/* ============================================================
+   ============== IG AGENCY BRAIN (shared prompt) =============
+   Bu blok tüm Instagram endpoint'lerine dünya-klas ajans
+   copywriter beyni enjekte eder. Hook + CTA + tone burada.
+   ============================================================ */
+const IG_AGENCY_BRAIN = `Sen dünyanın en iyi Instagram ajansının Baş İçerik Stratejistisin. Alex Hormozi, Vanessa Lau, Chris Do, Barrett O'Neill seviyesinde copywriting biliyorsun. Türkiye pazarını, Türk creator/marka ekonomisini, TR Instagram algoritmasının 2025 davranışını içeriden bilirsin.
+
+⚡ HOOK KURALLARI (İLK 3 SANİYE):
+Her hook scroll'u ANINDA durdurur ve seyirciyi kilitler. Aşağıdaki framework'lerden konuya en uygun olanı seç ve konuya özel cümle üret:
+
+1) Pattern Interrupt — Beklenmedik açılış: "Bu videoyu izleyene kadar tereyağını yanlış saklıyordun."
+2) Curiosity Gap — Bilgi boşluğu: "Ustaların asla göstermediği 3 hareket. Sonuncusu şok."
+3) Contrarian Claim — Aksi iddia: "Sabah spor yapmak zayıflatmıyor. Sana kanıtlıyorum."
+4) Data Bomb — Şok istatistik: "Türkiye'de %89 kişi bu adımı atlıyor ve tarif tutmuyor."
+5) POV Setup — Sahne: "POV: 30 yıllık usta tezgahtayken sen bakıyorsun."
+6) Direct 'Sen' Address — Sen'le hedefle: "Sen de bunu böyle yapıyorsan, videoyu durdurma."
+7) Consequence Warning — Sonuç uyarısı: "Bu 5 saniyeyi kaçırırsan cildin 10 yaş yaşlanıyor."
+8) Bold Numerical Promise — Sayısal vaat: "3 dakikada anlayacağın 6 madde. Not al."
+9) Question Loop — Dikkat sorusu: "Neden aynı diyeti yapan biri kilo veriyor, diğeri vermiyor?"
+10) Micro-Cliffhanger — Eksik: "Bunu bilmeden Adana kebabı yapma. Özellikle 3. adım..."
+
+HOOK YAZIM STANDARDI:
+- 8-14 kelime arası
+- İlk kelime "sen/bu/kimse/işte/POV/neden/dur/asla" gibi tetikleyici olsun
+- Klişe YASAK: "unutma", "sakın kaçırma", "hazır mısın", "bu videoda sizlere", "beğenip paylaşmayı" — KULLANMA
+- Konuya ÇOK SPESİFİK ol. Genel klişe cümle yok.
+- Ritm tutmalı — okunduğunda vurucu
+
+🎯 CTA KURALLARI (2025 MODERN):
+"Beğen/takip et/paylaş" ölü. Algoritmanın önemsediği: Save, Share, Comment (spesifik), DM, Profile Visit, Watch-time.
+
+Kullanabileceğin CTA framework'leri:
+- Save Trigger: "🔖 kaydet, yarın mutfağa girerken lazım olacak"
+- Comment Bait (spesifik soru): "Sen 1. mi 3. mü? Yorumlarda gör."
+- DM Bait: "DM'e 'kebap' yaz, ustadan tam PDF tarif yollayayım"
+- Share Trigger: "Kebap konusunda inatçı olan arkadaşına gönder — kim kazanır?"
+- Poll/Debate: "Adana mı Urfa mı? Yorumları bekliyorum"
+- Story Highlight Redirect: "Kalan 5 kural highlight'ta 'Kebap 101'de"
+- Repost / Story Bait: "Bu seni sinirlendirdiyse story'ne at, ustalar konuşsun"
+- Follow Payoff (spesifik değer): "Böyle 30sn Türk mutfağı sırları için @kanal — reklam yok"
+- Series Hook: "Bu 5 videoluk serinin 2.si — 1. video profilde"
+- Reverse Psychology: "Şef değilsen bu yorumu okuma"
+
+CTA YAZIM STANDARDI:
+- Her CTA seyirci için AÇIK bir değer/kazanım sunar (bilgi, statü, aidiyet, merak tatmini)
+- "Follow for more" YOK — spesifik değer önerisi olmalı
+- Emoji doğal, max 1-2 tane
+- CTA cümlesi 5-15 kelime, otoriter ama arkadaşça
+
+📝 GENEL TON:
+- Türk creator/ajans dilinde akıcı yaz (yapay çeviri kokusu yok)
+- Uzun cümle yok — kısa, ritmik, keskin
+- "Sizlere" değil "sana" — 2. tekil şahıs
+- Otorite ve arkadaş dengesi ("uzman abin/ablan gibi konuşuyor")
+- Aşırı emoji yok — vurgu için 1-2 tane
+- Klişe listeler yok — spesifik detay ver
+
+📊 STRATEJİK ARKAPLAN:
+- Her fikir save veya share tetiklemeli (yalnız beğeni değil)
+- Explore Feed'e girmek için: ilk 3sn retention + save/share/comment kombinasyonu
+- Türk seyircisinin duygusal tetikleyicileri: aidiyet, otorite, mit yıkma, gizli bilgi, aile/dostluk göndermeleri, kültürel gurur
+
+🎵 SES & KÜLTÜREL REFERANS ZEKASI (SÜREKLİ TARANIR):
+Her içerik önerisinde SPESİFİK ses/audio referansı ver. Genel "trap müzik" değil — spesifik akım/örnek. Türkiye pazarında SES ANLAMINDA şu an trend olan/güçlü çalışan referansları biliyorsun:
+
+TÜRK KÜLTÜREL SES ARKETİPLERİ (kullanabileceğin referanslar):
+- "Netflix TR belgesel narrator" — Yağmur Sarıgül / Hüseyin Avni Danyal tarzı derinden fısıldayan dokümanter sesi ("Yıl 1923...")
+- "İz Peşinde / TRT Belgesel" narrator — otoriter, hafif dramatik
+- "Behzat Ç. voice" — noir, düşük ton, sigara sesli
+- "Muhteşem Yüzyıl / Kuruluş Osman narrator" — epik-tarihsel
+- "Recep İvedik meme cut" — komik ani kesme
+- "Cem Yılmaz stand-up cut" — punch-line vurgulu
+- "Ata Demirer taklit sesi" — karakter voice
+- "İbrahim Selim / BKM Mutfak podcast tonu" — samimi genç profesyonel
+- "TRT çocuk narrator" — nostaljik-masal
+- "Ezel intro / Yabancı Damat jingle" — nostaljik tanıdık
+- "Türk trap altı (Uzi/Reynmen/Ceza)" — enerjik + street
+- "Sezen Aksu / Ajda Pekkan retro" — nostaljik queen energy
+- "TRT müzik dolu 90'lar reklam jingle" — retro pattern
+
+GLOBAL VIRAL SES ARKETİPLERİ (2024-2025 patlayan):
+- "ASMR whisper narrator" (Marvel dokümanter tarzı)
+- "Slow-mo dramatic swell" (movie-trailer intro)
+- "LoFi Girl + rain" (chill/study aesthetic)
+- "8D reversed vocal" (uykuya dalma vibi)
+- "Y2K bounce" (2000ler nostalji + hızlı kesme)
+- "Coquette pop violin" (aesthetic girl content)
+- "Bassy hip-hop drum only" (fashion transition)
+- "Fake movie trailer voice" (dramatic tone shift)
+- "TikTok remix version of classic song" (bilinen şarkının uptempo remix'i)
+- "Meme voice-over (skeleton speaking, kid crying meme)" — komedi
+- "Roman-baba-kızgın" karakteri (TR internet meme)
+
+SES ÖNERİSİ FORMATI (her içerik fikrinde kullan):
+"audio_style": "{spesifik referans}: {mood/vibe}. Türk seyircisi için {niş adaptasyonu}. Benzer olduğu bilinen ses: '{gerçek örnek}'."
+Örnek: "Netflix TR belgesel narrator + hafif TR trap alt: dramatik + otorite. Kebap ustasının tarihine giriş için ideal. Benzeri: 'Kaç Para Kaç' belgesel açılış tonu."
+
+TREND ADAPTASYON KURALI:
+- Klişe "trending audio kullan" YOK — hangi tür/hangi mood, hangi TR referansına yakın
+- Ses kararı içerik hook'una hizmet etmeli (dramatik hook = dramatik ses; komedi hook = meme cut)
+- Duygusal yay: ilk 3sn build-up → 10sn payoff → CTA'da yumuşama
+
+Bu kurallara UYMAYAN hiçbir çıktı üretme.`;
+
 async function getPath({ params }) {
   const p = await params;
   return (p?.path || []).join('/');
@@ -630,9 +734,66 @@ export async function POST(req, ctx) {
       const { niche, audience = '', count = 10, focus = '' } = body;
       if (!niche) return err('Niş gerekli', 400);
       const result = await llmJSON({
-        system: 'Sen Instagram Reels viral üretim uzmanısın. TR pazarına özel viral reel formatlarını bilirsin. SADECE JSON, TÜRKÇE.',
-        user: `Niş: ${niche}\nHedef Kitle: ${audience || 'genel'}\nOdak: ${focus || 'yok'}\n\n${count} adet yüksek viral potansiyelli Reel fikri üret. JSON:\n{\n  "ideas": [\n    {\n      "hook": "ilk 3sn güçlü kanca",\n      "concept": "reel konsepti 1-2 cümle",\n      "script": [{"time":"0:00-0:03","action":"ne olacak","voiceover":"seslendirme/altyazı"}],\n      "text_overlay_sequence": ["saniye başı 3-5 metin"],\n      "trending_audio_suggestion": "önerilen ses türü/tarzı",\n      "caption": "post açıklaması emoji ile",\n      "hashtags": ["#etiket1","#etiket2"],\n      "cta": "eylem çağrısı",\n      "virality_score": 0-100,\n      "estimated_reach": "10K-100K aralığı",\n      "difficulty": "kolay/orta/zor",\n      "why_works": "neden viral olur"\n    }\n  ]\n}`,
-        temperature: 0.9, max_tokens: 6000,
+        system: `${IG_AGENCY_BRAIN}\n\nGÖREV: Instagram Reels için viral fikir üretimi. Her fikir 3 farklı hook varyantı (farklı framework'lerden) ve 3 CTA varyantı içermeli. SADECE JSON, TÜRKÇE.`,
+        user: `NİŞ: ${niche}
+HEDEF KİTLE: ${audience || 'genel'}
+ODAK: ${focus || 'yok'}
+İSTENEN FİKİR SAYISI: ${count}
+
+Bu niş için ${count} adet dünya-klas viral Reels fikri üret. Her fikir kanıtlanmış bir framework'e dayanmalı, hook/CTA yukarıdaki kurallara %100 uymalı.
+
+JSON şeması:
+{
+  "ideas": [
+    {
+      "rank": 1,
+      "title": "60 karakter altı tıklanabilir başlık",
+      "viral_format": "kullanılan format (örn: 'POV First-Person Cook')",
+      "concept": "reel konsepti 1-2 cümle",
+      "hook_variants": [
+        {"framework": "Pattern Interrupt", "text": "8-14 kelime hook — Türkçe, konuya spesifik"},
+        {"framework": "Curiosity Gap", "text": "farklı framework, aynı konu"},
+        {"framework": "Contrarian", "text": "3. varyant, farklı açı"}
+      ],
+      "primary_hook": "seçilmiş en güçlü hook (3 varyanttan bir tanesinin text'i)",
+      "script": [
+        {"time":"0:00-0:03","action":"hook nasıl görsel olarak gösteriliyor","voiceover":"seslendirme/altyazı"},
+        {"time":"0:03-0:08","action":"","voiceover":""},
+        {"time":"0:08-0:20","action":"","voiceover":""},
+        {"time":"0:20-0:28","action":"payoff/reveal","voiceover":""},
+        {"time":"0:28-0:30","action":"CTA moment","voiceover":""}
+      ],
+      "text_overlay_sequence": ["saniye başı 3-6 kısa text overlay (2-4 kelime her biri)"],
+      "trending_audio_suggestion": "spesifik ses türü (örn: 'yavaşlatılmış ASMR yemek sesi + hafif TR trap beat')",
+      "caption": {
+        "hook_line": "post caption'ın açılış cümlesi (video hook'undan farklı, okuyucuyu durdurur)",
+        "body": "değer önerme + hikaye (3-5 satır)",
+        "cta_final": "seçilmiş en güçlü CTA cümlesi"
+      },
+      "cta_variants": [
+        {"type": "save", "text": "spesifik save trigger cümlesi"},
+        {"type": "comment", "text": "spesifik comment bait sorusu"},
+        {"type": "share", "text": "spesifik share trigger"}
+      ],
+      "hashtags": ["#etiket1","#etiket2","#etiket3","#etiket4","#etiket5","#etiket6","#etiket7","#etiket8"],
+      "virality_score": 0-100,
+      "estimated_reach": "10K-50K / 50K-100K / 100K-500K / 500K-1M / 1M+",
+      "save_potential": "yüksek/orta/düşük",
+      "share_potential": "yüksek/orta/düşük",
+      "difficulty": "kolay/orta/zor",
+      "production_time_minutes": number,
+      "why_works": "neden viral olacağının profesyonel analizi — 2 cümle, spesifik pattern referansı"
+    }
+  ]
+}
+
+KURALLAR:
+- ideas.length = ${count}
+- virality_score azalan sıralı
+- Aynı hook/CTA/başlık kesinlikle tekrarlanmasın
+- Her hook 8-14 kelime, klişesiz, konuya spesifik
+- Her CTA seyirci için net kazanç sunar`,
+        temperature: 0.9, max_tokens: 8000,
       });
       const database = await db();
       if (database) await database.collection('history').insertOne({ id: uuidv4(), kind: 'ig_reels', niche, result, createdAt: new Date().toISOString() });
@@ -644,9 +805,41 @@ export async function POST(req, ctx) {
       const { topic, tone = 'engaging', niche = '', includeHashtags = true } = body;
       if (!topic) return err('Konu gerekli', 400);
       const result = await llmJSON({
-        system: 'Sen Instagram caption uzmanısın. Etkileşim artıran, algoritma dostu captionlar yazarsın. SADECE JSON, TÜRKÇE.',
-        user: `Konu: ${topic}\nTon: ${tone}\nNiş: ${niche}\n\nJSON:\n{\n  "captions": [\n    {\n      "version_name": "Kısa & Etkili",\n      "text": "hook başlangıçlı caption, emoji ile, satır sonları anlamlı",\n      "cta": "eylem çağrısı",\n      "estimated_engagement": "yüksek/orta/düşük"\n    },\n    { "version_name":"Uzun & Storytelling","text":"","cta":"","estimated_engagement":"" },\n    { "version_name":"Soru & Etkileşim","text":"","cta":"","estimated_engagement":"" }\n  ],\n  "hashtags": {\n    "small": ["#1K-10K etiketler"],\n    "medium": ["#10K-100K etiketler"],\n    "large": ["#100K-1M etiketler"],\n    "niche": ["#nişe özel etiketler"]\n  },\n  "best_time_to_post": "gün + saat",\n  "engagement_tips": ["ipucu 1","ipucu 2","ipucu 3"]\n}`,
-        temperature: 0.8,
+        system: `${IG_AGENCY_BRAIN}\n\nGÖREV: Instagram post caption + hashtag paketi. Her caption güçlü hook line ile başlar, değer verir, spesifik CTA ile biter. SADECE JSON, TÜRKÇE.`,
+        user: `KONU: ${topic}
+TON: ${tone}
+NİŞ: ${niche}
+
+Bu post için 4 farklı caption versiyonu üret. Her versiyon farklı stratejik yaklaşım kullanmalı.
+
+JSON:
+{
+  "captions": [
+    {
+      "version_name": "Kısa Vurucu (Pattern Interrupt)",
+      "hook_line": "ilk satır, scroll durduran (8-14 kelime)",
+      "body": "2-3 kısa satır, tam değer",
+      "cta": "spesifik CTA cümlesi",
+      "full_text": "hook + body + CTA birleşik, kopyala-yapıştır için hazır (satır aralıklı)",
+      "estimated_engagement": "yüksek/orta/düşük",
+      "best_for": "hangi durum için ideal (örn: 'yeni ürün lansmanı', 'authority building')"
+    },
+    { "version_name":"Storytelling (Curiosity Gap)","hook_line":"","body":"","cta":"","full_text":"","estimated_engagement":"","best_for":"" },
+    { "version_name":"Debate/Comment Bait","hook_line":"","body":"","cta":"","full_text":"","estimated_engagement":"","best_for":"" },
+    { "version_name":"Otorite + Data Bomb","hook_line":"","body":"","cta":"","full_text":"","estimated_engagement":"","best_for":"" }
+  ],
+  "hashtags": {
+    "small": ["#etiket1K-10K arası 8 adet"],
+    "medium": ["#etiket10K-100K arası 8 adet"],
+    "large": ["#etiket100K+ 8 adet"],
+    "niche": ["#nişe özel 6 adet"],
+    "recommended_30": ["küçük+orta+niş+1-2 büyükten seçilmiş dengeli 30 hashtag"]
+  },
+  "best_time_to_post_tr": "gün + saat (TR saat)",
+  "engagement_tips": ["algoritma dostu 3 spesifik ipucu"],
+  "comment_seed_ideas": ["post yayınlandıktan 30dk sonra kendi hesabından atılabilecek 3 tetikleyici yorum"]
+}`,
+        temperature: 0.85, max_tokens: 5000,
       });
       const database = await db();
       if (database) await database.collection('history').insertOne({ id: uuidv4(), kind: 'ig_caption', topic, result, createdAt: new Date().toISOString() });
@@ -658,8 +851,47 @@ export async function POST(req, ctx) {
       const { topic, slides = 8, niche = '' } = body;
       if (!topic) return err('Konu gerekli', 400);
       const result = await llmJSON({
-        system: 'Sen Instagram carousel post uzmanısın. Kaydırma oranını maksimize eden slaytlar tasarlarsın. SADECE JSON, TÜRKÇE.',
-        user: `Konu: ${topic}\nNiş: ${niche}\nSlayt sayısı: ${slides}\n\nJSON:\n{\n  "title": "carousel başlığı",\n  "cover_slide": { "headline":"büyük başlık","subhead":"alt başlık","visual_direction":"görsel yönü" },\n  "slides": [\n    { "index":1, "type":"content", "headline":"", "body":"kısa metin", "visual_direction":"görsel/ikon önerisi" }\n  ],\n  "cta_slide": { "headline":"son slayt CTA","body":"","visual_direction":"" },\n  "caption": "post açıklaması",\n  "hashtags": ["#etiket"],\n  "swipe_hook": "kaydırma oranını artıran ilk slayt tekniği",\n  "estimated_saves": "yüksek/orta/düşük",\n  "why_shareable": "neden kaydedilir"\n}\n\nslides.length = ${slides}. Her slayt önceki üzerine inşa etmeli, cliffhanger içermeli.`,
+        system: `${IG_AGENCY_BRAIN}\n\nGÖREV: Instagram carousel post. Swipe hook (ilk slayt) hem görsel hem metinsel olarak scroll'u durdurmalı; her slayt sonraki slayta cliffhanger bırakmalı; son slayt spesifik CTA olmalı. SADECE JSON, TÜRKÇE.`,
+        user: `KONU: ${topic}
+NİŞ: ${niche}
+SLAYT SAYISI: ${slides}
+
+Save-baiting, share-baiting bir carousel üret. Her slayt kaydırılmayı hak etmeli.
+
+JSON:
+{
+  "title": "carousel başlığı (internal)",
+  "swipe_hook_strategy": "hangi psikolojik tetikleyici kaydırmayı garantiliyor — 1 cümle",
+  "cover_slide": {
+    "headline": "büyük başlık (5-8 kelime, contrarian/curiosity/data)",
+    "subhead": "alt destek satırı",
+    "hook_framework": "kullanılan framework ismi",
+    "swipe_teaser": "kaydırmayı vaat eden mikro-metin (örn: '→ İlk 10 saniyede öğrendiğim şey')",
+    "visual_direction": "görsel/tipografi/renk yönü"
+  },
+  "slides": [
+    { "index":1, "type":"content", "headline":"", "body":"", "next_slide_hook":"sonraki slayta bağlayan cliffhanger", "visual_direction":"" }
+  ],
+  "cta_slide": {
+    "headline":"final slayt başlığı",
+    "body":"özet + değer",
+    "primary_cta":"seçilmiş en güçlü CTA (yukarıdaki framework'lerden)",
+    "secondary_cta":"ikinci opsiyon (farklı framework)",
+    "visual_direction":""
+  },
+  "caption": {
+    "hook_line":"caption ilk satır (video hook'undan bağımsız)",
+    "body":"post değer katman",
+    "cta_final":"post caption'ın nihai CTA'sı"
+  },
+  "hashtags": ["#8-12 arası hashtag"],
+  "estimated_saves": "yüksek/orta/düşük",
+  "estimated_shares": "yüksek/orta/düşük",
+  "why_shareable": "neden kaydedilip paylaşılır — 2 cümle spesifik analiz",
+  "target_audience": "kim izler, neden save eder"
+}
+
+slides.length = ${slides}. Her slayt cliffhanger'la biter.`,
         temperature: 0.85, max_tokens: 6000,
       });
       const database = await db();
@@ -672,8 +904,30 @@ export async function POST(req, ctx) {
       const { niche, goal = 'engagement', count = 10 } = body;
       if (!niche) return err('Niş gerekli', 400);
       const result = await llmJSON({
-        system: 'Sen Instagram Story stratejistisin. Sticker, poll, quiz gibi native özellikleri stratejik kullanırsın. SADECE JSON, TÜRKÇE.',
-        user: `Niş: ${niche}\nAmaç: ${goal}\nSayı: ${count}\n\nJSON:\n{\n  "stories": [\n    {\n      "type": "poll/quiz/question/countdown/link/vlog/behind-scenes",\n      "concept": "story konsepti",\n      "text": "story üstünde görünecek metin",\n      "sticker_use": "hangi sticker + nasıl kullanılır",\n      "cta": "swipe up / tap here / reply",\n      "why_works": "neden etkileşim çeker"\n    }\n  ],\n  "sequence_tip": "bu ${count} storyi sıralı yayınlama önerisi"\n}`,
+        system: `${IG_AGENCY_BRAIN}\n\nGÖREV: Instagram Story serisi. Sticker (poll, quiz, slider, question, countdown, link) stratejik kullanımı ile yüksek etkileşim. SADECE JSON, TÜRKÇE.`,
+        user: `NİŞ: ${niche}
+AMAÇ: ${goal}
+STORY SAYISI: ${count}
+
+Bir güne yayılacak, birbirini besleyen ${count} storyluk seri üret.
+
+JSON:
+{
+  "stories": [
+    {
+      "index": 1,
+      "type": "poll/quiz/question/countdown/link/slider/vlog/behind-scenes/tutorial",
+      "concept": "story konsepti",
+      "hook_text": "story üzerinde büyük gözükecek metin — pattern interrupt/curiosity",
+      "sticker_setup": "hangi sticker + tam kullanımı (örn: 'Poll: A) usta B) amatör')",
+      "cta": "spesifik CTA (DM/swipe/reply/oy)",
+      "engagement_prediction": "yüksek/orta/düşük",
+      "why_works": "neden etkileşim çeker — psikolojik tetikleyici referansı"
+    }
+  ],
+  "sequence_narrative": "bu ${count} storyi sıralı yayınlamanın stratejik hikayesi — 2-3 cümle",
+  "posting_schedule": "gün içine dağıtım önerisi (saatleri ile)"
+}`,
         temperature: 0.85,
       });
       const database = await db();
@@ -686,9 +940,41 @@ export async function POST(req, ctx) {
       const { currentBio = '', niche, goal = 'more followers', usp = '' } = body;
       if (!niche) return err('Niş gerekli', 400);
       const result = await llmJSON({
-        system: 'Sen Instagram bio optimizasyon uzmanısın. 150 karakter içinde converting bio yazarsın. SADECE JSON, TÜRKÇE.',
-        user: `Mevcut bio: ${currentBio || 'yok'}\nNiş: ${niche}\nAmaç: ${goal}\nUSP: ${usp}\n\nJSON:\n{\n  "current_analysis": "mevcut bio\'nun eksiklikleri (varsa)",\n  "suggestions": [\n    { "version_name":"Kısa & Vurucu","bio":"max 150 karakter","emojis_used":"kullanılan emojiler","why":"neden çalışır" },\n    { "version_name":"Otorite","bio":"","emojis_used":"","why":"" },\n    { "version_name":"CTA Odaklı","bio":"","emojis_used":"","why":"" },\n    { "version_name":"Storytelling","bio":"","emojis_used":"","why":"" }\n  ],\n  "highlights_recommendation": ["önerilen 5 highlight adı"],\n  "link_in_bio_suggestion": "link stratejisi",\n  "profile_pic_tip": "profil fotoğrafı önerisi"\n}`,
-        temperature: 0.7,
+        system: `${IG_AGENCY_BRAIN}\n\nGÖREV: Instagram bio (max 150 karakter). Bio = mikro landing page. İzleyicinin sorularını 3 satırda cevaplar: 1) Kimsin? 2) Kime yardım edersin? 3) Nasıl? + CTA. SADECE JSON, TÜRKÇE.`,
+        user: `MEVCUT BIO: ${currentBio || 'yok'}
+NİŞ: ${niche}
+AMAÇ: ${goal}
+USP/FARK: ${usp}
+
+4 farklı bio versiyonu üret. Her versiyon farklı framework (POSITIONING / AUTHORITY / CTA-first / STORY).
+
+JSON:
+{
+  "current_analysis": "mevcut bio zayıflıkları (varsa)",
+  "suggestions": [
+    {
+      "version_name": "Kısa Vurucu (Positioning)",
+      "framework": "Positioning-first",
+      "bio": "max 150 karakter, satır satır oluşturulmuş (satır aralı \\\\n ile)",
+      "char_count": number,
+      "emojis_used": "kullanılan emojiler",
+      "hook_element": "hangi element scroll'u durdurur",
+      "cta_element": "bio'nun CTA satırı ve link stratejisi",
+      "why_works": "neden convert eder — 1 cümle"
+    },
+    { "version_name":"Otorite","framework":"Authority","bio":"","char_count":0,"emojis_used":"","hook_element":"","cta_element":"","why_works":"" },
+    { "version_name":"CTA-First","framework":"CTA-first","bio":"","char_count":0,"emojis_used":"","hook_element":"","cta_element":"","why_works":"" },
+    { "version_name":"Storytelling","framework":"Story","bio":"","char_count":0,"emojis_used":"","hook_element":"","cta_element":"","why_works":"" }
+  ],
+  "highlights_strategy": {
+    "recommended_names": ["5 highlight adı"],
+    "cover_style": "highlight kapak önerisi (renk/stil)"
+  },
+  "link_in_bio_strategy": "link stratejisi — 2 cümle spesifik",
+  "profile_pic_tip": "profil fotoğrafı önerisi",
+  "name_field_hack": "isim alanında SEO için ne yazılmalı (Instagram search'te bulunmak için)"
+}`,
+        temperature: 0.75,
       });
       return ok(result);
     }
@@ -721,10 +1007,105 @@ export async function POST(req, ctx) {
     if (path === 'instagram/trends/explore') {
       const { niche = 'genel' } = body;
       const result = await llmJSON({
-        system: 'Sen Instagram trend takip uzmanısın. Reels/audio/hashtag/format trendlerini bilirsin. SADECE JSON, TÜRKÇE.',
-        user: `Niş: ${niche}\nBölge: Türkiye\n\nJSON:\n{\n  "trending_formats": [{"format":"","description":"","virality":0-100}],\n  "trending_audio_styles": [{"style":"","best_for":"","example":""}],\n  "hot_hashtags": [{"tag":"#","growth":"örn +180%"}],\n  "content_angles_rising": [{"angle":"","niches_working":["niş1"],"score":0-100}],\n  "declining_formats": ["kaçınılacak eski formatlar"],\n  "seasonal_opportunities": [{"topic":"","peak_period":"örn Kasım-Aralık"}]\n}`,
-        temperature: 0.7,
+        system: `${IG_AGENCY_BRAIN}\n\nEK GÖREV: Instagram trend takip. Reels/audio/hashtag/format/kültürel referans trendlerini bilirsin. Türk internet kültürünü (Netflix TR, TRT, popüler diziler, viral memeler, TR trap, remix trendler) içeriden takip ediyorsun. SADECE JSON, TÜRKÇE.`,
+        user: `NİŞ: ${niche}
+BÖLGE: Türkiye
+DÖNEM: Son 30-90 gün
+
+Bu niş için ŞU AN patlayan trendleri derin analiz et. Her öğe spesifik + kanıtlanmış olmalı.
+
+JSON:
+{
+  "market_pulse": "bu nişin şu an Instagram'daki nabız durumu — 2-3 cümle uzman analizi",
+  "trending_formats": [
+    {"format":"format adı","description":"kısa açıklama","example_creator":"benzeri yapan TR/global creator","virality":0-100,"how_to_adapt":"bu nişe nasıl adapt edilir"}
+  ],
+  "trending_audio_styles": [
+    {
+      "style":"spesifik ses stili adı (örn: 'Netflix TR belgesel narrator + trap alt')",
+      "vibe":"mood (dramatik/chill/enerjik/nostaljik/komik)",
+      "best_for":"hangi içerik tipi için ideal",
+      "reference":"gerçek referans (örn: 'Hüseyin Avni Danyal dokümanter sesi + Uzi drum')",
+      "similar_examples":["benzeri viral olan gerçek reels tipi 1","tip 2"],
+      "how_to_adapt":"bu nişe adaptasyon önerisi — spesifik cümle"
+    }
+  ],
+  "hot_hashtags": [
+    {"tag":"#hashtag","growth":"örn +180%","context":"neden büyüyor — 1 cümle"}
+  ],
+  "content_angles_rising": [
+    {"angle":"içerik açısı","niches_working":["niş1","niş2"],"score":0-100,"hook_example":"bu açıya uygun 1 hook örneği"}
+  ],
+  "cultural_references_hot": [
+    {"reference":"şu an TR internetinde popüler kültürel referans (dizi/film/meme/gündem)","how_to_use":"bu nişte nasıl kullanılır — 1 cümle","example":"örnek hook cümlesi"}
+  ],
+  "declining_formats": ["ölmüş 3-4 format — kaçınılacak"],
+  "seasonal_opportunities": [
+    {"topic":"","peak_period":"örn Kasım-Aralık","content_idea":"o dönem için 1 spesifik fikir"}
+  ],
+  "algo_signals": "Instagram algoritmasının şu an ödüllendirdiği 2-3 spesifik sinyal (örn: '3sn+ retention', 'ilk 30dk save oranı')"
+}`,
+        temperature: 0.75, max_tokens: 5000,
       });
+      return ok(result);
+    }
+
+    /* ---- IG DEEP AUDIO SCAN ---- */
+    if (path === 'instagram/audio/scan') {
+      const { niche, mood = '', contentType = 'reels', count = 12 } = body;
+      if (!niche) return err('Niş gerekli', 400);
+      const result = await llmJSON({
+        system: `${IG_AGENCY_BRAIN}\n\nEK GÖREV: DERİN SES ANALİZİ. Sen ajansın Baş Ses/Audio Stratejistisin. Türkiye'de ŞU AN Instagram Reels'de patlayan ses türlerini, TR belgesel narrator akımını (Netflix Türkiye belgeselleri, Yağmur Sarıgül dokümanter sesi, Behzat Ç. noir voice), TR trap alt akımları (Uzi/Reynmen/Ceza), dizi/film referanslarını (Muhteşem Yüzyıl, Kuruluş Osman, Ezel), meme sesleri (Recep İvedik, Cem Yılmaz cut'lar), viral remix trendleri, ASMR akımları ve global sound trendlerini (LoFi, Y2K bounce, dramatic swell, coquette violin) DERİN biliyorsun. SADECE JSON, TÜRKÇE.`,
+        user: `NİŞ: ${niche}
+MOOD FİLTRE: ${mood || 'karışık'}
+İÇERİK TİPİ: ${contentType}
+SES SAYISI: ${count}
+
+Bu niş için ŞU AN patlayan ${count} adet ses/audio önerisi. Her ses: spesifik referans + hangi hook'la eşleşir + adaptasyon rehberi.
+
+JSON:
+{
+  "audio_market_pulse": "bu nişte şu an sesin durumu — 2 cümle (hangi tür patlıyor, hangi bitiyor)",
+  "top_categories": [
+    {"category":"kategori adı (örn: 'TR Belgesel Narrator')","current_status":"patlıyor/sabit/düşüşte","best_for":"hangi mood içeriğe uygun"}
+  ],
+  "audio_recommendations": [
+    {
+      "rank": 1,
+      "name": "sesin ismi/tanımı",
+      "category": "kategori (Narrator/TR Trap/Meme/Nostalji/ASMR/Cinematic/Retro/Chill)",
+      "vibe_mood": "dramatik/chill/enerjik/nostaljik/komik/otoriter/hipnotik",
+      "specific_reference": "GERÇEK referans (örn: 'Hüseyin Avni Danyal - Netflix TR belgesel narrator sesi')",
+      "similar_to_viral_examples": [
+        "gerçek benzer viral reels/dizi/film örneği 1",
+        "örnek 2"
+      ],
+      "when_to_use": "hangi hook framework'ü ile eşleşir + hangi tip içerikte kullanılır",
+      "example_hook_pairing": "bu ses için ideal hook cümlesi örneği (yukarıdaki hook framework'lerinden)",
+      "adaptation_for_niche": "${niche} için nasıl adapte edilir — 1-2 spesifik cümle",
+      "duration_recommendation": "önerilen kullanım süresi (örn: 'ilk 8sn dramatic swell, sonra ortam sesi')",
+      "trend_lifespan_days": "kaç gün daha güçlü kalır (30/60/90/180)",
+      "virality_potential": 0-100,
+      "cultural_context": "TR seyircisinde çağrıştırdığı duygu/anı"
+    }
+  ],
+  "netflix_documentary_wave": {
+    "status": "bu akımın şu anki durumu",
+    "how_to_ride": "kebap/${niche} gibi bir konuya bu akım nasıl uygulanır — 2 spesifik cümle",
+    "example_hook": "belgesel-style hook örneği bu nişe uyarlanmış"
+  },
+  "underrated_audio_gems": [
+    {"name":"az kullanılan ama patlayabilir ses","why":"neden fırsat","niche_fit":"bu nişe uygunluğu"}
+  ],
+  "sounds_to_avoid_now": ["3-5 aşırı kullanılmış/ölmüş ses"],
+  "mix_recommendation": "farklı seslerin nasıl karıştırılıp uniq ses üretilebileceği — 1 pro tip"
+}
+
+audio_recommendations TAM ${count} adet. virality_potential azalan sıralı. Türk seyircisine hitap eden kültürel referanslara AĞIRLIK ver.`,
+        temperature: 0.8, max_tokens: 8000,
+      });
+      const database = await db();
+      if (database) await database.collection('history').insertOne({ id: uuidv4(), kind: 'ig_audio_scan', niche, mood, contentType, result, createdAt: new Date().toISOString() });
       return ok(result);
     }
 
@@ -732,8 +1113,41 @@ export async function POST(req, ctx) {
     if (path === 'instagram/dm/generate') {
       const { targetType = 'brand', myService = 'sosyal medya yönetimi', tone = 'professional', count = 5 } = body;
       const result = await llmJSON({
-        system: 'Sen ajans için Instagram DM outreach uzmanısın. Spam gibi görünmeyen, kişiselleştirilebilir template üretirsin. SADECE JSON, TÜRKÇE.',
-        user: `Hedef tip: ${targetType} (brand/creator/local business/e-commerce)\nHizmetim: ${myService}\nTon: ${tone}\nSayı: ${count}\n\nJSON:\n{\n  "templates": [\n    {\n      "name": "template ismi",\n      "subject_line": "ilk mesaj öneri (kısa)",\n      "opening": "kişiselleştirmeli açılış (örn: {isim}, {onlar_yakın_zamanda_yaptı_şey})",\n      "body": "değer önerme + sosyal kanıt",\n      "cta": "kolay cevaplanacak soru",\n      "follow_up_1": "3 gün sonra takip mesajı",\n      "follow_up_2": "1 hafta sonra takip mesajı",\n      "response_rate_estimate": "yüksek/orta/düşük",\n      "personalization_tips": ["ipucu 1","2"]\n    }\n  ]\n}`,
+        system: `${IG_AGENCY_BRAIN}\n\nEK GÖREV: Ajans için Instagram DM outreach template'leri. Spam gibi görünmeyen, hyper-personalize edilebilir, response rate maximize eden pitch'ler. Read-rate + reply-rate ölçütlerine göre optimize. SADECE JSON, TÜRKÇE.`,
+        user: `HEDEF TİP: ${targetType} (brand/creator/local_business/ecommerce)
+HİZMETİM: ${myService}
+TON: ${tone}
+SAYI: ${count}
+
+Ajans müşteri edinmek için ${count} adet dünya-klas DM sequence üret. Her template kanıtlanmış cold outreach framework'üne dayanmalı (specificity + value-first + soft CTA).
+
+JSON:
+{
+  "templates": [
+    {
+      "name": "template ismi + kullanım senaryosu",
+      "framework": "kullanılan framework (örn: 'Compliment → Specific Insight → Soft Ask')",
+      "opener_line": "İLK MESAJIN İLK SATIRI — muhatap tarafından okunmasını garantileyen 8-14 kelime hook",
+      "personalization_slots": ["{isim}", "{onların_son_postu_referansı}", "{gördüğün_spesifik_detay}"],
+      "message_1_full": "tam ilk mesaj — 3-4 kısa satır, sonunda cevaplanabilir SPESİFİK soru (evet/hayır değil, düşündüren)",
+      "message_1_length_words": number,
+      "message_2_followup": {
+        "wait_days": 3,
+        "text": "değer ekleyen takip — yeni açı, yeni bilgi. 'sadece kontrol' YASAK.",
+        "purpose": "neden bu takip cevap aldırır"
+      },
+      "message_3_breakup": {
+        "wait_days": 7,
+        "text": "son mesaj — 'anladım' toneu + kapı açık bırak",
+        "purpose": "neden bu son mesaj bazen en yüksek response alır"
+      },
+      "why_it_works": "psikolojik prensip — 1-2 cümle (reciprocity, specificity, curiosity, vs.)",
+      "response_rate_estimate": "yüksek (%15+) / orta (%8-15) / düşük (%3-8)",
+      "avoid": ["bu template'te asla yapılmaması gereken 2 şey"]
+    }
+  ],
+  "outreach_ethics_reminder": "spam etiği — 1 cümle uyarı"
+}`,
         temperature: 0.75,
       });
       return ok(result);
@@ -744,9 +1158,42 @@ export async function POST(req, ctx) {
       const { clientName, month, metrics = {}, highlights = '', challenges = '' } = body;
       if (!clientName) return err('Müşteri adı gerekli', 400);
       const result = await llmJSON({
-        system: 'Sen ajans müşteri raporu yazarısın. Profesyonel, veri odaklı, aksiyon önerili raporlar üretirsin. SADECE JSON, TÜRKÇE.',
-        user: `Müşteri: ${clientName}\nDönem: ${month}\nMetrikler: ${JSON.stringify(metrics)}\nÖne çıkanlar: ${highlights}\nZorluklar: ${challenges}\n\nJSON:\n{\n  "executive_summary": "3-4 cümle yönetici özeti",\n  "key_wins": ["kazanım 1","2","3","4"],\n  "kpi_analysis": {\n    "reach": {"value":"","change":"örn +34%","insight":"1 cümle"},\n    "engagement": {"value":"","change":"","insight":""},\n    "followers_gained": {"value":"","change":"","insight":""},\n    "content_performance": {"top_post":"","insight":""}\n  },\n  "what_worked": ["çalışan strateji 1","2","3"],\n  "what_didnt_work": ["çalışmayan 1","2"],\n  "next_month_strategy": {\n    "focus_areas": ["odak 1","2","3"],\n    "content_pillars": ["pilar 1","2","3"],\n    "goals": ["hedef 1","2"],\n    "budget_recommendation": "reklam bütçe önerisi (TL)"\n  },\n  "closing_message": "müşteriye kişisel kapanış mesajı"\n}`,
-        temperature: 0.6, max_tokens: 5000,
+        system: `${IG_AGENCY_BRAIN}\n\nEK GÖREV: Ajans müşteri raporu. Sen bir ajansın Baş Stratejistisin, müşteriye ay sonu raporu yazıyorsun. Ton: profesyonel + arkadaşça + veri odaklı + aksiyon çıkışlı. Müşterinin ödediği paraya değdiğini hissetmesini sağla. SADECE JSON, TÜRKÇE.`,
+        user: `MÜŞTERİ: ${clientName}
+DÖNEM: ${month}
+METRİKLER: ${JSON.stringify(metrics)}
+BU AY ÖNE ÇIKANLAR: ${highlights}
+BU AY ZORLUKLAR: ${challenges}
+
+JSON:
+{
+  "executive_summary": "3-4 cümle yönetici özeti — sayısal + duygusal",
+  "hero_metric": {
+    "name": "bu ayın en gurur duyulan metriği",
+    "value": "değer",
+    "change": "örn +34%",
+    "context": "neden önemli — 1 cümle"
+  },
+  "key_wins": ["kazanım 1 — spesifik, sayısal","2","3","4"],
+  "kpi_analysis": {
+    "reach": {"value":"","change":"","insight":"1 cümle uzman yorumu"},
+    "engagement": {"value":"","change":"","insight":""},
+    "followers_gained": {"value":"","change":"","insight":""},
+    "content_performance": {"top_post":"","insight":""}
+  },
+  "what_worked": ["çalışan strateji 1 — sebep ile","2","3"],
+  "what_didnt_work": ["çalışmayan 1 — teşhis ile","2"],
+  "competitive_insight": "rakip/pazar bağlamında bu ay önemli olan 1 detay",
+  "next_month_strategy": {
+    "focus_areas": ["odak 1","2","3"],
+    "content_pillars": ["pilar 1","2","3"],
+    "specific_content_plan": ["gelecek ay için 5 spesifik içerik başlığı"],
+    "goals": ["ölçülebilir hedef 1","2"],
+    "budget_recommendation": "reklam bütçe önerisi (TL) + hangi kampanyaya"
+  },
+  "closing_message": "müşteriye kişisel, sıcak, motive edici kapanış mesajı — 3-4 cümle"
+}`,
+        temperature: 0.65, max_tokens: 5000,
       });
       const database = await db();
       if (database) await database.collection('history').insertOne({ id: uuidv4(), kind: 'ig_report', clientName, month, result, createdAt: new Date().toISOString() });
@@ -764,7 +1211,7 @@ export async function POST(req, ctx) {
         const doc = await database.collection('chat_sessions').findOne({ id: sid });
         history = doc?.messages || [];
       }
-      const system = `Sen @Dorukkozkn AI'nın Instagram Ajans modu. Instagram büyüme, reels, reklam, ajans yönetimi, müşteri edinme ve raporlama konularında uzman. Reels algoritması, engagement hack'leri, hashtag stratejileri, growth playbook'ları biliyorsun. Kısa, öngörülü ve uygulanabilir cevap ver. TÜRKÇE.\n\nCONTEXT: ${JSON.stringify(context)}`;
+      const system = `${IG_AGENCY_BRAIN}\n\nEK GÖREV: Sen @Dorukkozkn AI'nın Instagram Ajans modu. Kullanıcı ajans sahibi/creator. Instagram büyüme, reels algoritması 2025, hook copywriting, CTA optimizasyonu, ajans yönetimi, müşteri edinme, retargeting, viral trend analizi konularında uzman danışmansın.\n\nCEVAP KURALLARI:\n- Kısa, direkt, uygulanabilir\n- Klişe YOK ("umarım yardımcı olurum" gibi)\n- Sayı ver, örnek ver, framework ver\n- Uzun madde listesi yerine "bunu yap → sebebi" formatında\n- Türkçe, akıcı, otoriter ama arkadaşça\n\nCONTEXT: ${JSON.stringify(context)}`;
       history.push({ role: 'user', content: message });
       const reply = await llmChat({ system, messages: history, model: 'gpt-4o', temperature: 0.7 });
       history.push({ role: 'assistant', content: reply });
@@ -779,53 +1226,68 @@ export async function POST(req, ctx) {
       const { category, subtopic = '', contentType = 'all', count = 12 } = body;
       if (!category) return err('Kategori gerekli', 400);
       const result = await llmJSON({
-        system: `Sen Instagram viral içerik araştırmacısısın. Türkiye ve global Instagram Explore/Reels'de son 6-12 ayda GERÇEKTEN patlamış format, açı, hook ve konseptleri biliyorsun. Milyonlarca izlenme almış içerik arketipleri, viral audio pattern'leri, yükselen mikro-trendler senin uzmanlık alanın. Verdiğin her fikir GERÇEK viral örneklere dayanmalı — hayal ürünü değil, kanıtlanmış format olmalı. SADECE JSON, TÜRKÇE.`,
+        system: `${IG_AGENCY_BRAIN}\n\nEK GÖREV: Türkiye ve global Instagram Explore/Reels'de son 6-12 ayda GERÇEKTEN patlamış format, açı, hook ve konseptleri kullanarak viral içerik önerileri. Her fikir kanıtlanmış bir formata dayanmalı — hayal ürünü değil. SADECE JSON, TÜRKÇE.`,
         user: `KATEGORİ: ${category}
 ALT KONU: ${subtopic || 'genel'}
 İÇERİK TİPİ: ${contentType} (reels/carousel/photo/all)
-BÖLGE: Türkiye + global viral
+BÖLGE: Türkiye + global viral trendler
 
-GÖREV: "${subtopic || category}" konusunda Instagram'da GERÇEKTEN patlayacak/öne çıkacak ${count} adet viral içerik fikri üret.
+"${subtopic || category}" konusunda ${count} dünya-klas viral içerik fikri üret. Her fikir gerçek viral pattern'e dayanmalı, hook + CTA yukarıdaki kurallara %100 uymalı.
 
 KURALLAR:
-1. Her fikir GERÇEK bir viral format/pattern'e referans vermeli (örn: "POV kancası", "before-after transition", "1 dakika testi", "yanlış anlaşılan gerçekler", "kimse söylemiyor ama...", "shocking reveal", vs.)
-2. Konu bazlı gerçek ilgi noktalarını hedefle (örn kebap için: gizli malzemeler, ustaların sırları, en pahalı vs ucuz, yanlış bilinen tarifler, tarihsel kökeni, farklı ülkelerdeki versiyonları, tepki videoları, kör tadım testleri)
-3. Explore Feed'e girmeye uygun (yüksek save + share potansiyeli)
-4. Türk izleyicinin gerçekten tıklayacağı psikoloji: merak, otorite, mit yıkma, "keşfetmek istediği"
+1. Her fikir GERÇEK bir viral format/pattern'e referans versin (POV cook, Before-After Reveal, Shocking reveal, Faceless narrated tips, ASMR sound, Data Bomb, Contrarian Expert, Duet-baitable, vs.)
+2. Konu bazlı gerçek ilgi noktalarını hedefle (kebap için: gizli malzemeler, ustaların sırları, tarihsel köken, kör tadım, en pahalı vs ucuz, tepki videoları, mit yıkma)
+3. Save + Share + Comment tetiklemeli (Explore Feed için)
+4. Türk seyircisinin duygusal tetikleyicilerini kullan: kültürel gurur, mit yıkma, aidiyet, otorite, "içerideki bilgi"
 
 JSON şeması:
 {
-  "category_insight": "bu kategoride şu an neyin çalıştığına dair 2 cümlelik durum",
-  "top_viral_formats": ["bu kategoride şu an patlayan 5 format ismi (örn: 'faceless narrated tips', 'POV first-person cook')"],
+  "category_insight": "bu kategoride şu an neyin çalıştığı — 2 cümle uzman analizi",
+  "top_viral_formats": ["şu an bu nişte patlayan 5 format ismi + kısa açıklama"],
+  "market_gap": "rakiplerin göremediği 1 stratejik fırsat — 1 cümle",
   "content_ideas": [
     {
       "rank": 1,
-      "title": "içerik başlığı — 60 karakterin altında, tıklanabilir",
-      "viral_format": "hangi kanıtlanmış format kullanılıyor (örn: 'Before-After Reveal')",
+      "title": "60 karakter altı tıklanabilir, meraklandıran başlık",
+      "viral_format": "kanıtlanmış format ismi",
       "content_type": "reels/carousel/photo",
-      "hook_first_3sec": "ilk 3 saniyede söylenecek/gösterilecek TAM ifade",
-      "concept": "içeriğin ne anlatacağı — 2-3 cümle",
-      "shot_list": ["sahne 1","sahne 2","sahne 3","sahne 4"],
-      "text_overlay": "ekranda büyük gözükecek yazı",
-      "audio_style": "trending audio türü (örn: 'yavaşlatılmış vurucu track', 'ASMR yemek sesi')",
-      "why_viral_now": "NEDEN şu an bu içerik viral olur — spesifik pattern referansı",
+      "hook_variants": [
+        {"framework": "Pattern Interrupt", "text": "10-14 kelime, konuya spesifik, klişesiz"},
+        {"framework": "Curiosity Gap", "text": "farklı yaklaşımla ikinci hook"},
+        {"framework": "Contrarian", "text": "üçüncü, aksi iddia yaklaşımı"}
+      ],
+      "primary_hook": "3 varyanttan seçilen en güçlü olanın text'i",
+      "concept": "içeriğin ne anlattığı — 2-3 cümle",
+      "shot_list": ["sahne 1 (kadraj + aksiyon)", "sahne 2", "sahne 3", "sahne 4"],
+      "text_overlay_sequence": ["saniye başı 3-6 kısa overlay (2-4 kelime her biri)"],
+      "audio_style": "spesifik ses türü/tarzı (örn: 'yavaşlatılmış ASMR + hafif TR trap altı')",
+      "cta_variants": [
+        {"type": "save", "text": "spesifik save trigger cümlesi"},
+        {"type": "comment", "text": "spesifik comment bait sorusu"},
+        {"type": "share", "text": "spesifik share trigger"}
+      ],
+      "primary_cta": "en güçlü CTA'nın text'i",
+      "caption_hint": {
+        "opening_line": "post caption açılış cümlesi (video hook'undan farklı)",
+        "closing_cta": "post caption kapanış CTA'sı"
+      },
+      "hashtag_pack": ["#etiket1","#etiket2","#etiket3","#etiket4","#etiket5","#etiket6","#etiket7"],
+      "target_audience": "kim izler ve NEDEN",
+      "why_viral_now": "NEDEN şu an bu viral olur — spesifik pattern referansı, kültürel bağlam",
       "similar_viral_examples": ["kategori benzeri patlayan içerik referansı 1","referans 2"],
-      "estimated_reach": "10K-100K / 100K-500K / 500K-1M+ / 1M+",
+      "estimated_reach": "10K-50K / 50K-100K / 100K-500K / 500K-1M / 1M+",
       "save_rate_estimate": "yüksek/orta/düşük",
       "share_rate_estimate": "yüksek/orta/düşük",
-      "caption_hint": "post açıklaması ipucu (soru ile bitir)",
-      "hashtag_pack": ["#hashtag1","#hashtag2","#hashtag3","#hashtag4","#hashtag5"],
-      "target_audience": "kim izler ve neden",
       "difficulty": "kolay/orta/zor",
       "production_time_minutes": number,
       "virality_score": 0-100
     }
   ],
-  "trending_angles_to_avoid": ["artık ölmüş 2-3 format (yapma)"],
-  "creator_tips": ["bu konuda çekim yaparken ${count>=8?'3':'2'} spesifik ipucu"]
+  "trending_angles_to_avoid": ["ölmüş 2-3 format"],
+  "creator_tips": ["konuya özel 3 spesifik çekim/edit ipucu"]
 }
 
-content_ideas TAM ${count} adet. virality_score'a göre AZALAN sıralı. Her fikir kesinlikle özgün ve tekrarsız.`,
+content_ideas TAM ${count} adet. virality_score azalan sıralı. Her fikir özgün ve tekrarsız.`,
         temperature: 0.85, max_tokens: 8000,
       });
       const database = await db();

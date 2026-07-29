@@ -1,17 +1,37 @@
 /**
- * Direct Google Gemini API client.
- * Bypasses Emergent LLM proxy — uses the user's own GEMINI_API_KEY for unlimited quota.
+ * Hybrid LLM Client
  *
- * Exposes the SAME interfaces as before (llmJSON, llmChat, getLLM, safeParseJSON)
- * so no other file in the app needs to change.
+ * PRIMARY:   Emergent LLM Universal Key (no RPM limit, $ budget based)
+ * FALLBACK:  User's own Gemini API key (unlimited on paid tier, 20 RPM on free)
+ *
+ * Automatic failover:
+ *  - If Emergent returns budget_exceeded → switch to Gemini direct
+ *  - If Gemini returns 429 rate limit → retry with retry-after
+ *  - Both are tried before throwing
+ *
+ * Exposes: getLLM(), llmJSON(), llmChat(), safeParseJSON()
+ * OpenAI-compatible facade so no other file changes.
  */
 import { jsonrepair } from 'jsonrepair';
 
-const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
-const DEFAULT_MODEL = process.env.GEMINI_MODEL || 'gemini-flash-latest';
+const EMERGENT_KEY = process.env.EMERGENT_LLM_KEY;
+const EMERGENT_BASE = process.env.EMERGENT_LLM_BASE_URL || 'https://integrations.emergentagent.com/llm';
+const GEMINI_KEY = process.env.GEMINI_API_KEY;
 const GEMINI_BASE = 'https://generativelanguage.googleapis.com/v1beta';
 
-// Emergent-compat model names → Gemini native names.
+// Default model IDs (Emergent format for its call, Gemini native for fallback)
+const EMERGENT_MODEL = 'gemini/gemini-2.5-flash';
+const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-flash-latest';
+
+// After this many consecutive Emergent budget errors, prefer Gemini for a while.
+let _emergentDisabledUntil = 0;
+function isEmergentAvailable() {
+  return EMERGENT_KEY && Date.now() >= _emergentDisabledUntil;
+}
+function disableEmergentFor(ms) {
+  _emergentDisabledUntil = Date.now() + ms;
+}
+
 export const MODELS = {
   GEMINI_FLASH: 'gemini-flash-latest',
   GEMINI_PRO: 'gemini-pro-latest',
@@ -20,17 +40,8 @@ export const MODELS = {
   GPT4O_MINI: 'gemini-flash-lite-latest',
 };
 
-function stripPrefix(model) {
-  // Accept 'gemini/gemini-2.5-flash' or 'models/gemini-2.5-flash' etc.
-  let m = String(model || DEFAULT_MODEL).trim();
-  m = m.replace(/^gemini\//, '').replace(/^models\//, '');
-  // Map any non-Gemini names to default Gemini
-  if (!m.startsWith('gemini')) m = DEFAULT_MODEL;
-  return m;
-}
-
-// ---- Concurrency limiter (Gemini free tier has RPM limits too) ----
-const MAX_CONCURRENT = 2;
+// ---------- Concurrency ----------
+const MAX_CONCURRENT = 3;
 let _active = 0;
 const _queue = [];
 async function acquireSlot() {
@@ -44,94 +55,23 @@ function releaseSlot() {
   if (next) next();
 }
 
-// ---- Rate limiter (RPM) ----
-// Free tier Gemini = 20 req/min. Use 15 to leave headroom. Set env GEMINI_RPM to override.
-const RPM_LIMIT = Number(process.env.GEMINI_RPM || 15);
-const _reqTimestamps = [];
-async function acquireRpmSlot() {
+// ---------- Gemini RPM tracker ----------
+const GEMINI_RPM = Number(process.env.GEMINI_RPM || 15);
+const _geminiTimestamps = [];
+async function acquireGeminiRpm() {
   const now = Date.now();
-  // Purge older than 60s
-  while (_reqTimestamps.length && now - _reqTimestamps[0] > 60_000) _reqTimestamps.shift();
-  if (_reqTimestamps.length >= RPM_LIMIT) {
-    const waitMs = 60_000 - (now - _reqTimestamps[0]) + 500;
+  while (_geminiTimestamps.length && now - _geminiTimestamps[0] > 60_000) _geminiTimestamps.shift();
+  if (_geminiTimestamps.length >= GEMINI_RPM) {
+    const waitMs = 60_000 - (now - _geminiTimestamps[0]) + 500;
     // eslint-disable-next-line no-console
-    console.warn(`[Gemini] RPM limit reached (${RPM_LIMIT}). Waiting ${Math.round(waitMs / 1000)}s`);
+    console.warn(`[Gemini-direct] RPM limit ${GEMINI_RPM} reached. Waiting ${Math.round(waitMs / 1000)}s`);
     await new Promise((r) => setTimeout(r, waitMs));
-    return acquireRpmSlot();
+    return acquireGeminiRpm();
   }
-  _reqTimestamps.push(Date.now());
+  _geminiTimestamps.push(Date.now());
 }
 
-async function callWithRetry(fn, { maxAttempts = 6 } = {}) {
-  let lastErr;
-  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-    try { return await fn(); }
-    catch (e) {
-      lastErr = e;
-      const msg = String(e?.message || '');
-      const status = e?.status || 0;
-
-      const isBudget = msg.includes('Budget has been exceeded');
-      if (isBudget) {
-        const nice = new Error('LLM bütçesi tükendi. Universal key kullanıyorsanız Emergent Profile > Universal Key üzerinden bakiye ekleyin. Kendi Gemini key\'inizi kullanıyorsanız Google Cloud kotanızı kontrol edin.');
-        nice.status = 402;
-        throw nice;
-      }
-
-      const isRateLimit = status === 429 || msg.includes('RESOURCE_EXHAUSTED') || msg.includes('quota') || msg.includes('rate');
-      const isRetryable = isRateLimit || status === 500 || status === 502 || status === 503 || status === 504 ||
-        msg.includes('overloaded') || msg.includes('unavailable');
-
-      if (!isRetryable || attempt === maxAttempts) throw e;
-
-      // Try to parse Google's "Please retry in Xs" from the error message
-      let waitMs = 0;
-      const retryMatch = msg.match(/retry in ([\d.]+)s/i);
-      if (retryMatch) waitMs = Math.ceil(parseFloat(retryMatch[1]) * 1000) + 500;
-      if (!waitMs) waitMs = [2000, 5000, 10000, 20000, 35000, 60000][attempt - 1] || 60000;
-
-      // eslint-disable-next-line no-console
-      console.warn(`[Gemini] retry ${attempt}/${maxAttempts} after ${Math.round(waitMs / 1000)}s (${status || 'err'}) ${msg.slice(0, 100)}`);
-      await new Promise((r) => setTimeout(r, waitMs));
-    }
-  }
-  throw lastErr;
-}
-
-async function throttledCall(fn) {
-  await acquireSlot();
-  try {
-    await acquireRpmSlot();
-    return await callWithRetry(fn);
-  }
-  finally { releaseSlot(); }
-}
-
-async function geminiFetch(model, payload) {
-  if (!GEMINI_API_KEY) throw new Error('GEMINI_API_KEY tanımlı değil. /app/frontend/.env dosyasına ekleyin.');
-  const url = `${GEMINI_BASE}/models/${model}:generateContent?key=${GEMINI_API_KEY}`;
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  });
-  if (!res.ok) {
-    const text = await res.text();
-    const err = new Error(`Gemini API ${res.status}: ${text.slice(0, 500)}`);
-    err.status = res.status;
-    throw err;
-  }
-  return res.json();
-}
-
-function extractText(response) {
-  const parts = response?.candidates?.[0]?.content?.parts || [];
-  return parts.map(p => p.text || '').join('');
-}
-
-/**
- * Very robust JSON extraction & repair.
- */
+// ---------- Robust JSON extraction ----------
 export function safeParseJSON(raw) {
   if (raw == null) return null;
   let text = String(raw).trim();
@@ -150,15 +90,12 @@ export function safeParseJSON(raw) {
   const lastClose = Math.max(candidate.lastIndexOf('}'), candidate.lastIndexOf(']'));
   if (lastClose > 0) candidate = candidate.slice(0, lastClose + 1);
   try { return JSON.parse(candidate); } catch {}
-  try { const repaired = jsonrepair(candidate); return JSON.parse(repaired); } catch {}
-  try { const repaired = jsonrepair(cleaned); return JSON.parse(repaired); } catch {}
+  try { return JSON.parse(jsonrepair(candidate)); } catch {}
+  try { return JSON.parse(jsonrepair(cleaned)); } catch {}
   return null;
 }
 
-/**
- * Convert OpenAI-style messages ({role, content}) to Gemini contents.
- * Handles vision: content can be an array like [{type:'text',text},{type:'image_url',image_url:{url}}]
- */
+// ---------- Message conversion ----------
 async function toGeminiContents(messages) {
   const contents = [];
   let systemInstruction = null;
@@ -177,56 +114,156 @@ async function toGeminiContents(messages) {
             const mime = /data:([^;]+)/.exec(meta)?.[1] || 'image/jpeg';
             parts.push({ inline_data: { mime_type: mime, data } });
           } else {
-            // Fetch remote image and inline it as base64
             try {
               const r = await fetch(url);
               const buf = Buffer.from(await r.arrayBuffer());
               const mime = r.headers.get('content-type') || 'image/jpeg';
               parts.push({ inline_data: { mime_type: mime, data: buf.toString('base64') } });
-            } catch {
-              parts.push({ text: `[image at ${url}]` });
-            }
+            } catch { parts.push({ text: `[image at ${url}]` }); }
           }
         }
       }
     }
-    if (role === 'system') {
-      systemInstruction = { parts };
-    } else {
-      contents.push({ role, parts });
-    }
+    if (role === 'system') systemInstruction = { parts };
+    else contents.push({ role, parts });
   }
   return { contents, systemInstruction };
 }
 
-/**
- * Returns an OpenAI-compatible facade so existing route.js code
- * (client.chat.completions.create) keeps working.
- */
+// ---------- Provider: Emergent (OpenAI-compatible proxy) ----------
+async function callEmergent({ messages, temperature, max_tokens, response_format }) {
+  const openaiMsgs = messages.map(m => ({ role: m.role, content: m.content }));
+  const body = {
+    model: EMERGENT_MODEL,
+    messages: openaiMsgs,
+    temperature,
+    max_tokens,
+  };
+  if (response_format?.type === 'json_object') body.response_format = response_format;
+
+  const res = await fetch(`${EMERGENT_BASE}/chat/completions`, {
+    method: 'POST',
+    headers: { 'Authorization': `Bearer ${EMERGENT_KEY}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) {
+    const t = await res.text();
+    const err = new Error(`Emergent ${res.status}: ${t.slice(0, 500)}`);
+    err.status = res.status;
+    err.provider = 'emergent';
+    err.rawText = t;
+    throw err;
+  }
+  const data = await res.json();
+  return data.choices?.[0]?.message?.content || '';
+}
+
+// ---------- Provider: Gemini direct ----------
+async function callGeminiDirect({ messages, temperature, max_tokens, response_format }) {
+  if (!GEMINI_KEY) throw new Error('GEMINI_API_KEY yok');
+  const { contents, systemInstruction } = await toGeminiContents(messages);
+  const payload = {
+    contents,
+    generationConfig: { temperature, maxOutputTokens: max_tokens },
+  };
+  if (systemInstruction) payload.systemInstruction = systemInstruction;
+  if (response_format?.type === 'json_object') payload.generationConfig.responseMimeType = 'application/json';
+
+  await acquireGeminiRpm();
+  const res = await fetch(`${GEMINI_BASE}/models/${GEMINI_MODEL}:generateContent?key=${GEMINI_KEY}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const t = await res.text();
+    const err = new Error(`Gemini ${res.status}: ${t.slice(0, 500)}`);
+    err.status = res.status;
+    err.provider = 'gemini';
+    err.rawText = t;
+    throw err;
+  }
+  const data = await res.json();
+  return data?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
+}
+
+// ---------- Retry wrapper with provider fallback ----------
+function isBudgetErr(msg) {
+  return msg.includes('Budget has been exceeded') || msg.includes('budget_exceeded');
+}
+function isRateLimitErr(msg, status) {
+  return status === 429 || msg.includes('RESOURCE_EXHAUSTED') || msg.includes('rate') || msg.includes('quota');
+}
+function parseRetryAfterMs(msg) {
+  const m = msg.match(/retry in ([\d.]+)s/i);
+  if (m) return Math.ceil(parseFloat(m[1]) * 1000) + 500;
+  return 0;
+}
+
+async function callWithFallback(spec) {
+  const attempts = [];
+  const tryProviders = [];
+  if (isEmergentAvailable()) tryProviders.push('emergent');
+  if (GEMINI_KEY) tryProviders.push('gemini');
+  if (tryProviders.length === 0) throw new Error('Ne EMERGENT_LLM_KEY ne GEMINI_API_KEY tanımlı.');
+
+  let lastErr;
+  for (const provider of tryProviders) {
+    for (let attempt = 1; attempt <= 5; attempt++) {
+      try {
+        if (provider === 'emergent') return await callEmergent(spec);
+        return await callGeminiDirect(spec);
+      } catch (e) {
+        lastErr = e;
+        const msg = String(e?.message || '');
+        const status = e?.status || 0;
+        attempts.push(`${provider} attempt ${attempt}: ${status} ${msg.slice(0, 80)}`);
+
+        // Emergent budget exceeded — permanently switch to gemini for this session
+        if (provider === 'emergent' && isBudgetErr(msg)) {
+          disableEmergentFor(10 * 60 * 1000); // 10 minutes
+          // eslint-disable-next-line no-console
+          console.warn('[LLM] Emergent budget exceeded, switching to Gemini direct');
+          break; // move to next provider
+        }
+
+        // Rate-limit / transient → retry
+        if (isRateLimitErr(msg, status) || status >= 500) {
+          if (attempt === 5) break;
+          let waitMs = parseRetryAfterMs(msg);
+          if (!waitMs) waitMs = [2000, 5000, 10000, 20000, 35000][attempt - 1] || 30000;
+          // eslint-disable-next-line no-console
+          console.warn(`[LLM] ${provider} retry ${attempt}/5 in ${Math.round(waitMs / 1000)}s`);
+          await new Promise((r) => setTimeout(r, waitMs));
+          continue;
+        }
+
+        // Non-retryable → try next provider
+        break;
+      }
+    }
+  }
+  const detail = attempts.join(' | ');
+  const err = new Error(`Tüm LLM sağlayıcılar başarısız: ${detail}`);
+  err.cause = lastErr;
+  throw err;
+}
+
+async function throttled(spec) {
+  await acquireSlot();
+  try { return await callWithFallback(spec); }
+  finally { releaseSlot(); }
+}
+
+// ---------- OpenAI-compatible facade (used by route.js for vision) ----------
 export function getLLM() {
   return {
     chat: {
       completions: {
         create: async ({ model, messages, temperature = 0.7, max_tokens = 8000, response_format } = {}) => {
-          const m = stripPrefix(model);
-          const { contents, systemInstruction } = await toGeminiContents(messages || []);
-          const payload = {
-            contents,
-            generationConfig: {
-              temperature,
-              maxOutputTokens: max_tokens,
-            },
-          };
-          if (systemInstruction) payload.systemInstruction = systemInstruction;
-          if (response_format?.type === 'json_object') {
-            payload.generationConfig.responseMimeType = 'application/json';
-          }
-          const data = await throttledCall(() => geminiFetch(m, payload));
-          const text = extractText(data);
-          // Mimic OpenAI response shape
+          const text = await throttled({ messages: messages || [], temperature, max_tokens, response_format });
           return {
             choices: [{ message: { role: 'assistant', content: text } }],
-            usage: data?.usageMetadata,
           };
         },
       },
@@ -234,50 +271,43 @@ export function getLLM() {
   };
 }
 
-export async function llmJSON({ system, user, model = DEFAULT_MODEL, temperature = 0.7, max_tokens = 8000 }) {
-  const m = stripPrefix(model);
-  const payload = {
-    systemInstruction: { parts: [{ text: system }] },
-    contents: [{ role: 'user', parts: [{ text: user }] }],
-    generationConfig: {
-      temperature,
-      maxOutputTokens: max_tokens,
-      // Gemini native JSON mode — much more reliable than prompt-only JSON.
-      responseMimeType: 'application/json',
-    },
+// ---------- High-level helpers ----------
+export async function llmJSON({ system, user, model, temperature = 0.7, max_tokens = 8000 }) {
+  const spec = {
+    messages: [
+      { role: 'system', content: system },
+      { role: 'user', content: user },
+    ],
+    temperature,
+    max_tokens,
+    response_format: { type: 'json_object' },
   };
-  const data = await throttledCall(() => geminiFetch(m, payload));
-  const text = extractText(data);
+  const text = await throttled(spec);
   const parsed = safeParseJSON(text);
   if (parsed !== null && parsed !== undefined) return parsed;
 
-  // Retry once with slightly stricter prompt
-  const retryPayload = {
-    systemInstruction: { parts: [{ text: system + '\n\nCritical: ONLY valid, complete JSON. No prose, no markdown, no code fences.' }] },
-    contents: [{ role: 'user', parts: [{ text: user + '\n\nÖnceki yanıt bozuk JSON idi. Şimdi eksiksiz, geçerli JSON dön. Dizi eleman sayısını mecbursan azalt ama JSON kapatmayı unutma.' }] }],
-    generationConfig: {
-      temperature: Math.max(0.2, temperature - 0.3),
-      maxOutputTokens: max_tokens,
-      responseMimeType: 'application/json',
-    },
+  // Retry with stricter prompt
+  const spec2 = {
+    messages: [
+      { role: 'system', content: system + '\n\nCRITICAL: ONLY valid complete JSON. No prose, no markdown, no fences.' },
+      { role: 'user', content: user + '\n\nÖnceki yanıt bozuk JSON idi. Şimdi tam ve geçerli JSON dön.' },
+    ],
+    temperature: Math.max(0.2, temperature - 0.3),
+    max_tokens,
+    response_format: { type: 'json_object' },
   };
-  const data2 = await throttledCall(() => geminiFetch(m, retryPayload));
-  const text2 = extractText(data2);
+  const text2 = await throttled(spec2);
   const parsed2 = safeParseJSON(text2);
   if (parsed2 !== null && parsed2 !== undefined) return parsed2;
 
-  throw new Error('Model did not return valid JSON after retry');
+  throw new Error('Model geçerli JSON döndürmedi');
 }
 
-export async function llmChat({ system, messages, model = DEFAULT_MODEL, temperature = 0.7, max_tokens = 4000 }) {
-  const m = stripPrefix(model);
-  const openaiMsgs = [{ role: 'system', content: system }, ...messages];
-  const { contents, systemInstruction } = await toGeminiContents(openaiMsgs);
-  const payload = {
-    contents,
-    generationConfig: { temperature, maxOutputTokens: max_tokens },
+export async function llmChat({ system, messages, model, temperature = 0.7, max_tokens = 4000 }) {
+  const spec = {
+    messages: [{ role: 'system', content: system }, ...messages],
+    temperature,
+    max_tokens,
   };
-  if (systemInstruction) payload.systemInstruction = systemInstruction;
-  const data = await throttledCall(() => geminiFetch(m, payload));
-  return extractText(data);
+  return await throttled(spec);
 }

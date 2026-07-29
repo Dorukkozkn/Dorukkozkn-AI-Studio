@@ -75,8 +75,8 @@ function Sidebar({ active, setActive }) {
           <Sparkles className="h-4 w-4 text-white" strokeWidth={2.5} />
         </div>
         <div className="flex flex-col leading-tight">
-          <span className="text-[15px] font-semibold tracking-tight">CreatorOS</span>
-          <span className="text-[11px] text-muted-foreground">v1.0 · Pro</span>
+          <span className="text-[15px] font-semibold tracking-tight">@Dorukkozkn</span>
+          <span className="text-[11px] text-muted-foreground">Creator · Pro</span>
         </div>
         <div className="ml-auto rounded-md bg-muted/60 px-1.5 py-0.5 text-[10px] mono text-muted-foreground border border-border/60">⌘K</div>
       </div>
@@ -133,7 +133,7 @@ function TopBar({ onCmdK, section }) {
   return (
     <div className="sticky top-0 z-30 h-[58px] flex items-center gap-3 px-6 border-b border-border/60 bg-background/60 backdrop-blur-xl">
       <div className="text-[13px] text-muted-foreground flex items-center gap-1.5">
-        <span>CreatorOS</span>
+        <span>@Dorukkozkn</span>
         <ChevronRight className="h-3.5 w-3.5" />
         <span className="text-foreground font-medium">{section}</span>
       </div>
@@ -234,8 +234,8 @@ function DashboardPage({ setActive }) {
   return (
     <div>
       <PageHeader
-        title="Good evening, Creator"
-        subtitle="Here's what's happening across your creator OS"
+        title="Good evening, Doruk"
+        subtitle="Here's what's happening across your channel"
         icon={LayoutDashboard}
         actions={
           <Button onClick={() => setActive('ideas')} className="grad-primary text-white border-0 hover:opacity-90">
@@ -761,7 +761,7 @@ function ChatPage() {
 
   return (
     <div className="flex flex-col h-[calc(100vh-58px-48px)]">
-      <PageHeader title="AI Assistant" subtitle="Your co-pilot for everything CreatorOS" icon={Bot} />
+      <PageHeader title="AI Assistant" subtitle="Your co-pilot for everything" icon={Bot} />
       <Card className="glass-strong flex-1 flex flex-col border-border/50 overflow-hidden">
         <ScrollArea className="flex-1 p-6">
           {messages.length === 0 ? (
